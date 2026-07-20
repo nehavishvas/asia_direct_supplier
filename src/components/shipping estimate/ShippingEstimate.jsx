@@ -308,40 +308,78 @@ export default function ShippingEstimate() {
     return freight.chargable_rate ?? "";
   };
 
+  const format2DecNumber = (val) => {
+    if (val === null || val === undefined || val === "") return "0.00";
+    const num = parseFloat(String(val).replace(/,/g, ""));
+    if (isNaN(num)) return "0.00";
+    return num.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  };
+
+  const format4DecNumber = (val) => {
+    if (val === null || val === undefined || val === "") return "1.0000";
+    const num = parseFloat(String(val).replace(/,/g, ""));
+    if (isNaN(num)) return "1.0000";
+    return num.toLocaleString("en-US", {
+      minimumFractionDigits: 4,
+      maximumFractionDigits: 4,
+    });
+  };
+
+  const handleBlurField = (setter, id, field, is4Dec = false) => {
+    setter((prev) =>
+      prev.map((row) => {
+        if (row.id !== id) return row;
+        const rawVal = row[field];
+        if (rawVal === "" || rawVal === null || rawVal === undefined) return row;
+        const formatted = is4Dec ? format4DecNumber(rawVal) : format2DecNumber(rawVal);
+        return { ...row, [field]: formatted };
+      })
+    );
+  };
+
+  const parseNum = (v) => {
+    if (v === null || v === undefined || v === "") return 0;
+    const n = parseFloat(String(v).replace(/,/g, ""));
+    return isNaN(n) ? 0 : n;
+  };
+
   const resolveRowUnit = (unitType) => {
     if (!unitType || unitType === "Select") return 0;
     if (String(unitType) === "1") return 1;
-    const rate = parseFloat(freight?.chargable_rate);
+    const rate = parseNum(freight?.chargable_rate);
     return Number.isNaN(rate) ? 0 : rate;
   };
 
   const displayRowUnit = (unitType) => {
     if (!unitType || unitType === "Select") return "";
-    if (String(unitType) === "1") return 1;
-    return freight?.chargable_rate ?? "";
+    if (String(unitType) === "1") return "1.00";
+    return freight?.chargable_rate ? format2DecNumber(freight.chargable_rate) : "";
   };
 
   const calculateRowData = (row) => {
-    const qty = parseFloat(row?.qty) || 0;
-    const cost = parseFloat(row?.cost) || 0;
+    const qty = parseNum(row?.qty);
+    const cost = parseNum(row?.cost);
     const unit = resolveRowUnit(row?.unitType);
     const tCost = (row?.unitType && row?.unitType !== "Select") ? (cost * unit * qty) : 0;
-    const gpPercent = parseFloat(row?.gp_percent) || 0;
+    const gpPercent = parseNum(row?.gp_percent);
     let salesPrice = tCost;
     if (gpPercent > 0 && gpPercent < 100) {
       salesPrice = tCost / (1 - gpPercent / 100);
     }
-    const roe = parseFloat(row?.roe) || 0;
+    const roe = parseNum(row?.roe);
     const finalAmt = salesPrice * roe;
 
-    const discPercent = parseFloat(row?.discPercent) || 0;
+    const discPercent = parseNum(row?.discPercent);
     const vatPercent = getVatPercent(row?.vatTyp);
 
     const disc = (finalAmt * discPercent) / 100;
     const exclusive = finalAmt - disc;
     let vat = (exclusive * vatPercent) / 100;
     if (row?.vatTyp === "Manual VAT" || row?.vatTyp === "Manual VAT (Capital Goods)") {
-      vat = parseFloat(row?.vat) || 0;
+      vat = parseNum(row?.vat);
     }
     const inclusive = exclusive + vat;
 
@@ -1093,7 +1131,7 @@ export default function ShippingEstimate() {
           </div>
         )}
 
-        <div className="wpWrapper ">
+        <div className="wpWrapper sidebar123">
           <div className="container-fluid">
             <div className=" ">
               <div className=" ">
@@ -1137,7 +1175,7 @@ export default function ShippingEstimate() {
                                 />
                               </div>
                             </td>
-                            <td style={{ width: "50%", color: "#000", paddingBottom: "10px", textAlign: "right" }}>
+                            <td style={{ width: "50%", color: "#000", paddingBottom: "10px", textAlign: "left", paddingLeft: "10px" }}>
                               <div style={{ display: "inline-block", textAlign: "left" }}>
                                 <p
                                   style={{
@@ -1580,24 +1618,25 @@ export default function ShippingEstimate() {
                                 </tbody>
                               </table>
                             </td>
-                            <td>
-                              <table>
+                            <td style={{ width: "50%", verticalAlign: "top" }}>
+                              <table style={{ width: "100%" }}>
                                 <tbody>
                                   <tr>
-                                    <td style={{
-                                      width: 170,
-                                      display: "block",
-                                      padding: "0px 10px 0px 10px",
-                                      fontSize: 13,
-                                    }}><strong>
-                                        Invoice For
-                                      </strong></td>
-                                    <td style={{ fontSize: 13, marginBottom: 4, }}>
+                                    <td
+                                      style={{
+                                        width: "150px",
+                                        padding: "4px 10px",
+                                        fontSize: 13,
+                                      }}
+                                    >
+                                      <strong>Invoice For</strong>
+                                    </td>
+                                    <td style={{ fontSize: 13, paddingRight: "10px", textAlign: "right" }}>
                                       <select
                                         name="invoice_for_country"
                                         value={freight.invoice_for_country || ""}
                                         onChange={handlechangecalc}
-                                        style={{ width: "100%", padding: "2px" }}
+                                        style={{ width: "50%", padding: "2px", textAlign: "left", textAlignLast: "left" }}
                                       >
                                         <option value="">Select Country</option>
                                         <option value="South Africa">South Africa</option>
@@ -1607,36 +1646,37 @@ export default function ShippingEstimate() {
                                     </td>
                                   </tr>
                                   <tr>
-                                    <td style={{
-                                      width: 170,
-                                      display: "block",
-                                      padding: "5px 10px 0px 10px",
-                                      fontSize: 13,
-                                    }}><strong>
-                                        Invoice No.
-                                      </strong></td>
-                                    <td style={{ fontSize: 13, paddingTop: "5px" }}>
+                                    <td
+                                      style={{
+                                        width: "150px",
+                                        padding: "4px 10px",
+                                        fontSize: 13,
+                                      }}
+                                    >
+                                      <strong>Invoice No.</strong>
+                                    </td>
+                                    <td style={{ fontSize: 13, paddingRight: "10px", textAlign: "right" }}>
                                       <input
                                         type="text"
                                         name="customer_invoice_no"
                                         value={freight.customer_invoice_no || ""}
                                         onChange={handlechangecalc}
+                                        style={{ width: "50%", padding: "2px", textAlign: "left" }}
                                       ></input>
                                     </td>
                                   </tr>
                                   <tr>
                                     <td
                                       style={{
-                                        width: 170,
-                                        display: "block",
-                                        padding: "0px 10px 0px 10px",
+                                        width: "150px",
+                                        padding: "4px 10px",
                                         fontSize: 13,
                                       }}
                                     >
                                       <strong>Reference</strong>
                                     </td>
                                     <td
-                                      style={{ fontSize: 13 }}
+                                      style={{ fontSize: 13, paddingRight: "10px", textAlign: "right" }}
                                     >
                                       {freight?.reference_no}
                                     </td>
@@ -1644,10 +1684,8 @@ export default function ShippingEstimate() {
                                   <tr>
                                     <td
                                       style={{
-                                        padding: "0px 10px 0px 10px",
-                                        width: 170,
-                                        display: "block",
-                                        paddingBottom: 0,
+                                        width: "150px",
+                                        padding: "4px 10px",
                                         fontSize: 13,
                                       }}
                                     >
@@ -1656,6 +1694,8 @@ export default function ShippingEstimate() {
                                     <td
                                       style={{
                                         fontSize: 13,
+                                        paddingRight: "10px",
+                                        textAlign: "right",
                                       }}
                                     >
                                       {new Date(getdata?.date).toLocaleDateString(
@@ -1924,7 +1964,7 @@ export default function ShippingEstimate() {
                             <th>Sales/ P</th>
                             <th>ROE</th>
                             <th>Final Amount</th>
-                            <th>VAT Type </th>
+                            <th>Vat %</th>
                             <th>Disc % </th>
                             <th>Discount </th>
                             <th>Exclusive </th>
@@ -1982,6 +2022,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setOriginRows, row.id, "qty", e.target.value)}
+                                  onBlur={() => handleBlurField(setOriginRows, row.id, "qty")}
                                   value={row.qty || ""}
                                   placeholder="0.00"
                                 />
@@ -2020,6 +2061,7 @@ export default function ShippingEstimate() {
                                   className="supplier_form"
                                   onKeyPress={handlepresss}
                                   onChange={(e) => updateRowField(setOriginRows, row.id, "cost", e.target.value)}
+                                  onBlur={() => handleBlurField(setOriginRows, row.id, "cost")}
                                   value={row.cost || ""}
                                   placeholder="0.00"
                                 />
@@ -2055,7 +2097,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   disabled
-                                  value={displayRowUnit(row.unitType)}
+                                  value={row.unitType && row.unitType !== "Select" ? displayRowUnit(row.unitType) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2072,7 +2114,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.tCost ? calc.tCost.toFixed(2) : "0.00"}
+                                  value={calc.tCost ? format2DecNumber(calc.tCost) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2089,6 +2131,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setOriginRows, row.id, "gp_percent", e.target.value)}
+                                  onBlur={() => handleBlurField(setOriginRows, row.id, "gp_percent")}
                                   value={row.gp_percent || ""}
                                   placeholder="0.00"
                                 />
@@ -2106,7 +2149,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.salesPrice ? calc.salesPrice.toFixed(2) : "0.00"}
+                                  value={calc.salesPrice ? format2DecNumber(calc.salesPrice) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2120,9 +2163,10 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   onChange={(e) => updateRowField(setOriginRows, row.id, "roe", e.target.value)}
+                                  onBlur={() => handleBlurField(setOriginRows, row.id, "roe", true)}
                                   value={row.roe || ""}
                                   className="supplier_form"
-                                  placeholder="1.00"
+                                  placeholder="1.0000"
                                 />
                               </td>
                               <td>
@@ -2135,7 +2179,7 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   disabled
-                                  value={calc.finalAmt ? calc.finalAmt.toFixed(2) : "0.00"}
+                                  value={calc.finalAmt ? format2DecNumber(calc.finalAmt) : "0.00"}
                                   placeholder="0.00"
                                   className="supplier_form"
                                 />
@@ -2155,6 +2199,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   onChange={(e) => updateRowField(setOriginRows, row.id, "discPercent", e.target.value)}
+                                  onBlur={() => handleBlurField(setOriginRows, row.id, "discPercent")}
                                   className="supplier_form"
                                   value={row.discPercent || ""}
                                 />
@@ -2164,7 +2209,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.disc ? calc.disc.toFixed(2) : "0.00"}
+                                  value={calc.disc ? format2DecNumber(calc.disc) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2173,7 +2218,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.exclusive ? calc.exclusive.toFixed(2) : "0.00"}
+                                  value={calc.exclusive ? format2DecNumber(calc.exclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2182,8 +2227,9 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled={!(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)")}
-                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ?? "") : (calc.vat ? calc.vat.toFixed(2) : "0.00")}
+                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ? format2DecNumber(row.vat) : "0.00") : (calc.vat ? format2DecNumber(calc.vat) : "0.00")}
                                   onChange={(e) => updateRowField(setOriginRows, row.id, "vat", e.target.value)}
+                                  onBlur={() => handleBlurField(setOriginRows, row.id, "vat")}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2192,7 +2238,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.inclusive ? calc.inclusive.toFixed(2) : "0.00"}
+                                  value={calc.inclusive ? format2DecNumber(calc.inclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2221,9 +2267,9 @@ export default function ShippingEstimate() {
                             </td>
                             <td colSpan={4}>
                               {" "}
-                              {totalChageswithOutExchange.toFixed(2)}{" "}
+                              {format2DecNumber(totalChageswithOutExchange)}{" "}
                             </td>
-                            <td> {totalChangeRoeOrigin.toFixed(2)} </td>
+                            <td> {format2DecNumber(totalChangeRoeOrigin)} </td>
                             <td></td>
                             <td></td>
                             <td></td>
@@ -2280,6 +2326,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setFreightRows, row.id, "qty", e.target.value)}
+                                  onBlur={() => handleBlurField(setFreightRows, row.id, "qty")}
                                   value={row.qty || ""}
                                   placeholder="0.00"
                                 />
@@ -2318,6 +2365,7 @@ export default function ShippingEstimate() {
                                   className="supplier_form"
                                   onKeyPress={handlepresss}
                                   onChange={(e) => updateRowField(setFreightRows, row.id, "cost", e.target.value)}
+                                  onBlur={() => handleBlurField(setFreightRows, row.id, "cost")}
                                   value={row.cost || ""}
                                   placeholder="0.00"
                                 />
@@ -2353,7 +2401,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   disabled
-                                  value={displayRowUnit(row.unitType)}
+                                  value={row.unitType && row.unitType !== "Select" ? displayRowUnit(row.unitType) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2370,7 +2418,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.tCost ? calc.tCost.toFixed(2) : "0.00"}
+                                  value={calc.tCost ? format2DecNumber(calc.tCost) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2387,6 +2435,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setFreightRows, row.id, "gp_percent", e.target.value)}
+                                  onBlur={() => handleBlurField(setFreightRows, row.id, "gp_percent")}
                                   value={row.gp_percent || ""}
                                   placeholder="0.00"
                                 />
@@ -2404,7 +2453,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.salesPrice ? calc.salesPrice.toFixed(2) : "0.00"}
+                                  value={calc.salesPrice ? format2DecNumber(calc.salesPrice) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2418,9 +2467,10 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   onChange={(e) => updateRowField(setFreightRows, row.id, "roe", e.target.value)}
+                                  onBlur={() => handleBlurField(setFreightRows, row.id, "roe", true)}
                                   value={row.roe || ""}
                                   className="supplier_form"
-                                  placeholder="1.00"
+                                  placeholder="1.0000"
                                 />
                               </td>
                               <td>
@@ -2433,7 +2483,7 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   disabled
-                                  value={calc.finalAmt ? calc.finalAmt.toFixed(2) : "0.00"}
+                                  value={calc.finalAmt ? format2DecNumber(calc.finalAmt) : "0.00"}
                                   placeholder="0.00"
                                   className="supplier_form"
                                 />
@@ -2453,6 +2503,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   onChange={(e) => updateRowField(setFreightRows, row.id, "discPercent", e.target.value)}
+                                  onBlur={() => handleBlurField(setFreightRows, row.id, "discPercent")}
                                   className="supplier_form"
                                   value={row.discPercent || ""}
                                 />
@@ -2462,7 +2513,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.disc ? calc.disc.toFixed(2) : "0.00"}
+                                  value={calc.disc ? format2DecNumber(calc.disc) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2471,7 +2522,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.exclusive ? calc.exclusive.toFixed(2) : "0.00"}
+                                  value={calc.exclusive ? format2DecNumber(calc.exclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2480,8 +2531,9 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled={!(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)")}
-                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ?? "") : (calc.vat ? calc.vat.toFixed(2) : "0.00")}
+                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ? format2DecNumber(row.vat) : "0.00") : (calc.vat ? format2DecNumber(calc.vat) : "0.00")}
                                   onChange={(e) => updateRowField(setFreightRows, row.id, "vat", e.target.value)}
+                                  onBlur={() => handleBlurField(setFreightRows, row.id, "vat")}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2490,7 +2542,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.inclusive ? calc.inclusive.toFixed(2) : "0.00"}
+                                  value={calc.inclusive ? format2DecNumber(calc.inclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2519,15 +2571,11 @@ export default function ShippingEstimate() {
                             </td>
                             <td colSpan={4}>
                               {" "}
-                              {totalChageswithOutExchangeinsurance.toFixed(
-                                2,
-                              )}{" "}
+                              {format2DecNumber(totalChageswithOutExchangeinsurance)}{" "}
                             </td>
                             <td>
                               {" "}
-                              {totalChangeRoeOriginaftercalcuinsurance.toFixed(
-                                2,
-                              )}{" "}
+                              {format2DecNumber(totalChangeRoeOriginaftercalcuinsurance)}{" "}
                             </td>
                             <td></td>
                             <td></td>
@@ -2588,6 +2636,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setTransitRows, row.id, "qty", e.target.value)}
+                                  onBlur={() => handleBlurField(setTransitRows, row.id, "qty")}
                                   value={row.qty || ""}
                                   placeholder="0.00"
                                 />
@@ -2626,6 +2675,7 @@ export default function ShippingEstimate() {
                                   className="supplier_form"
                                   onKeyPress={handlepresss}
                                   onChange={(e) => updateRowField(setTransitRows, row.id, "cost", e.target.value)}
+                                  onBlur={() => handleBlurField(setTransitRows, row.id, "cost")}
                                   value={row.cost || ""}
                                   placeholder="0.00"
                                 />
@@ -2661,7 +2711,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   disabled
-                                  value={displayRowUnit(row.unitType)}
+                                  value={row.unitType && row.unitType !== "Select" ? displayRowUnit(row.unitType) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2678,7 +2728,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.tCost ? calc.tCost.toFixed(2) : "0.00"}
+                                  value={calc.tCost ? format2DecNumber(calc.tCost) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2695,6 +2745,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setTransitRows, row.id, "gp_percent", e.target.value)}
+                                  onBlur={() => handleBlurField(setTransitRows, row.id, "gp_percent")}
                                   value={row.gp_percent || ""}
                                   placeholder="0.00"
                                 />
@@ -2712,7 +2763,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.salesPrice ? calc.salesPrice.toFixed(2) : "0.00"}
+                                  value={calc.salesPrice ? format2DecNumber(calc.salesPrice) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2726,9 +2777,10 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   onChange={(e) => updateRowField(setTransitRows, row.id, "roe", e.target.value)}
+                                  onBlur={() => handleBlurField(setTransitRows, row.id, "roe", true)}
                                   value={row.roe || ""}
                                   className="supplier_form"
-                                  placeholder="1.00"
+                                  placeholder="1.0000"
                                 />
                               </td>
                               <td>
@@ -2741,7 +2793,7 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   disabled
-                                  value={calc.finalAmt ? calc.finalAmt.toFixed(2) : "0.00"}
+                                  value={calc.finalAmt ? format2DecNumber(calc.finalAmt) : "0.00"}
                                   placeholder="0.00"
                                   className="supplier_form"
                                 />
@@ -2761,6 +2813,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   onChange={(e) => updateRowField(setTransitRows, row.id, "discPercent", e.target.value)}
+                                  onBlur={() => handleBlurField(setTransitRows, row.id, "discPercent")}
                                   className="supplier_form"
                                   value={row.discPercent || ""}
                                 />
@@ -2770,7 +2823,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.disc ? calc.disc.toFixed(2) : "0.00"}
+                                  value={calc.disc ? format2DecNumber(calc.disc) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2779,7 +2832,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.exclusive ? calc.exclusive.toFixed(2) : "0.00"}
+                                  value={calc.exclusive ? format2DecNumber(calc.exclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2788,8 +2841,9 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled={!(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)")}
-                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ?? "") : (calc.vat ? calc.vat.toFixed(2) : "0.00")}
+                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ? format2DecNumber(row.vat) : "0.00") : (calc.vat ? format2DecNumber(calc.vat) : "0.00")}
                                   onChange={(e) => updateRowField(setTransitRows, row.id, "vat", e.target.value)}
+                                  onBlur={() => handleBlurField(setTransitRows, row.id, "vat")}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2798,7 +2852,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.inclusive ? calc.inclusive.toFixed(2) : "0.00"}
+                                  value={calc.inclusive ? format2DecNumber(calc.inclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -2827,9 +2881,9 @@ export default function ShippingEstimate() {
                             </td>
                             <td colSpan={4}>
                               {" "}
-                              {totalChageswithOuTransit.toFixed(2)}{" "}
+                              {format2DecNumber(totalChageswithOuTransit)}{" "}
                             </td>
-                            <td> {transitRoe.toFixed(2)} </td>
+                            <td> {format2DecNumber(transitRoe)} </td>
                             <td></td>
                             <td></td>
                             <td></td>
@@ -2888,6 +2942,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setDestinationRows, row.id, "qty", e.target.value)}
+                                  onBlur={() => handleBlurField(setDestinationRows, row.id, "qty")}
                                   value={row.qty || ""}
                                   placeholder="0.00"
                                 />
@@ -2926,6 +2981,7 @@ export default function ShippingEstimate() {
                                   className="supplier_form"
                                   onKeyPress={handlepresss}
                                   onChange={(e) => updateRowField(setDestinationRows, row.id, "cost", e.target.value)}
+                                  onBlur={() => handleBlurField(setDestinationRows, row.id, "cost")}
                                   value={row.cost || ""}
                                   placeholder="0.00"
                                 />
@@ -2961,7 +3017,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   disabled
-                                  value={displayRowUnit(row.unitType)}
+                                  value={row.unitType && row.unitType !== "Select" ? displayRowUnit(row.unitType) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2978,7 +3034,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.tCost ? calc.tCost.toFixed(2) : "0.00"}
+                                  value={calc.tCost ? format2DecNumber(calc.tCost) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -2995,6 +3051,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setDestinationRows, row.id, "gp_percent", e.target.value)}
+                                  onBlur={() => handleBlurField(setDestinationRows, row.id, "gp_percent")}
                                   value={row.gp_percent || ""}
                                   placeholder="0.00"
                                 />
@@ -3012,7 +3069,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.salesPrice ? calc.salesPrice.toFixed(2) : "0.00"}
+                                  value={calc.salesPrice ? format2DecNumber(calc.salesPrice) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -3026,9 +3083,10 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   onChange={(e) => updateRowField(setDestinationRows, row.id, "roe", e.target.value)}
+                                  onBlur={() => handleBlurField(setDestinationRows, row.id, "roe", true)}
                                   value={row.roe || ""}
                                   className="supplier_form"
-                                  placeholder="1.00"
+                                  placeholder="1.0000"
                                 />
                               </td>
                               <td>
@@ -3041,7 +3099,7 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   disabled
-                                  value={calc.finalAmt ? calc.finalAmt.toFixed(2) : "0.00"}
+                                  value={calc.finalAmt ? format2DecNumber(calc.finalAmt) : "0.00"}
                                   placeholder="0.00"
                                   className="supplier_form"
                                 />
@@ -3061,6 +3119,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   onChange={(e) => updateRowField(setDestinationRows, row.id, "discPercent", e.target.value)}
+                                  onBlur={() => handleBlurField(setDestinationRows, row.id, "discPercent")}
                                   className="supplier_form"
                                   value={row.discPercent || ""}
                                 />
@@ -3070,7 +3129,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.disc ? calc.disc.toFixed(2) : "0.00"}
+                                  value={calc.disc ? format2DecNumber(calc.disc) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3079,7 +3138,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.exclusive ? calc.exclusive.toFixed(2) : "0.00"}
+                                  value={calc.exclusive ? format2DecNumber(calc.exclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3088,8 +3147,9 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled={!(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)")}
-                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ?? "") : (calc.vat ? calc.vat.toFixed(2) : "0.00")}
+                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ? format2DecNumber(row.vat) : "0.00") : (calc.vat ? format2DecNumber(calc.vat) : "0.00")}
                                   onChange={(e) => updateRowField(setDestinationRows, row.id, "vat", e.target.value)}
+                                  onBlur={() => handleBlurField(setDestinationRows, row.id, "vat")}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3098,7 +3158,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.inclusive ? calc.inclusive.toFixed(2) : "0.00"}
+                                  value={calc.inclusive ? format2DecNumber(calc.inclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3127,9 +3187,9 @@ export default function ShippingEstimate() {
                             </td>
                             <td colSpan={4}>
                               {" "}
-                              {totalChaDestinationTransit.toFixed(2)}{" "}
+                              {format2DecNumber(totalChaDestinationTransit)}{" "}
                             </td>
-                            <td> {totalChaDestinationTransitRoe.toFixed(2)} </td>
+                            <td> {format2DecNumber(totalChaDestinationTransitRoe)} </td>
                             <td></td>
                             <td></td>
                             <td></td>
@@ -3186,6 +3246,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setAdminRows, row.id, "qty", e.target.value)}
+                                  onBlur={() => handleBlurField(setAdminRows, row.id, "qty")}
                                   value={row.qty || ""}
                                   placeholder="0.00"
                                 />
@@ -3224,6 +3285,7 @@ export default function ShippingEstimate() {
                                   className="supplier_form"
                                   onKeyPress={handlepresss}
                                   onChange={(e) => updateRowField(setAdminRows, row.id, "cost", e.target.value)}
+                                  onBlur={() => handleBlurField(setAdminRows, row.id, "cost")}
                                   value={row.cost || ""}
                                   placeholder="0.00"
                                 />
@@ -3259,7 +3321,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   disabled
-                                  value={displayRowUnit(row.unitType)}
+                                  value={row.unitType && row.unitType !== "Select" ? displayRowUnit(row.unitType) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -3276,7 +3338,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.tCost ? calc.tCost.toFixed(2) : "0.00"}
+                                  value={calc.tCost ? format2DecNumber(calc.tCost) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -3293,6 +3355,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setAdminRows, row.id, "gp_percent", e.target.value)}
+                                  onBlur={() => handleBlurField(setAdminRows, row.id, "gp_percent")}
                                   value={row.gp_percent || ""}
                                   placeholder="0.00"
                                 />
@@ -3310,7 +3373,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.salesPrice ? calc.salesPrice.toFixed(2) : "0.00"}
+                                  value={calc.salesPrice ? format2DecNumber(calc.salesPrice) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -3324,9 +3387,10 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   onChange={(e) => updateRowField(setAdminRows, row.id, "roe", e.target.value)}
+                                  onBlur={() => handleBlurField(setAdminRows, row.id, "roe", true)}
                                   value={row.roe || ""}
                                   className="supplier_form"
-                                  placeholder="1.00"
+                                  placeholder="1.0000"
                                 />
                               </td>
                               <td>
@@ -3339,7 +3403,7 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   disabled
-                                  value={calc.finalAmt ? calc.finalAmt.toFixed(2) : "0.00"}
+                                  value={calc.finalAmt ? format2DecNumber(calc.finalAmt) : "0.00"}
                                   placeholder="0.00"
                                   className="supplier_form"
                                 />
@@ -3359,6 +3423,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   onChange={(e) => updateRowField(setAdminRows, row.id, "discPercent", e.target.value)}
+                                  onBlur={() => handleBlurField(setAdminRows, row.id, "discPercent")}
                                   className="supplier_form"
                                   value={row.discPercent || ""}
                                 />
@@ -3368,7 +3433,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.disc ? calc.disc.toFixed(2) : "0.00"}
+                                  value={calc.disc ? format2DecNumber(calc.disc) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3377,7 +3442,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.exclusive ? calc.exclusive.toFixed(2) : "0.00"}
+                                  value={calc.exclusive ? format2DecNumber(calc.exclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3386,8 +3451,9 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled={!(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)")}
-                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ?? "") : (calc.vat ? calc.vat.toFixed(2) : "0.00")}
+                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ? format2DecNumber(row.vat) : "0.00") : (calc.vat ? format2DecNumber(calc.vat) : "0.00")}
                                   onChange={(e) => updateRowField(setAdminRows, row.id, "vat", e.target.value)}
+                                  onBlur={() => handleBlurField(setAdminRows, row.id, "vat")}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3396,7 +3462,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.inclusive ? calc.inclusive.toFixed(2) : "0.00"}
+                                  value={calc.inclusive ? format2DecNumber(calc.inclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3422,8 +3488,8 @@ export default function ShippingEstimate() {
                             <td colSpan={6}>
                               <strong> Total - Admin Charges</strong>
                             </td>
-                            <td colSpan={4}> {totaAdminransit.toFixed(2)} </td>
-                            <td> {totalAdminnsitRoe.toFixed(2)} </td>
+                            <td colSpan={4}> {format2DecNumber(totaAdminransit)} </td>
+                            <td> {format2DecNumber(totalAdminnsitRoe)} </td>
                             <td></td>
                             <td></td>
                             <td></td>
@@ -3480,6 +3546,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setCustomsRows, row.id, "qty", e.target.value)}
+                                  onBlur={() => handleBlurField(setCustomsRows, row.id, "qty")}
                                   value={row.qty || ""}
                                   placeholder="0.00"
                                 />
@@ -3518,6 +3585,7 @@ export default function ShippingEstimate() {
                                   className="supplier_form"
                                   onKeyPress={handlepresss}
                                   onChange={(e) => updateRowField(setCustomsRows, row.id, "cost", e.target.value)}
+                                  onBlur={() => handleBlurField(setCustomsRows, row.id, "cost")}
                                   value={row.cost || ""}
                                   placeholder="0.00"
                                 />
@@ -3553,7 +3621,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   disabled
-                                  value={displayRowUnit(row.unitType)}
+                                  value={row.unitType && row.unitType !== "Select" ? displayRowUnit(row.unitType) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -3570,7 +3638,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.tCost ? calc.tCost.toFixed(2) : "0.00"}
+                                  value={calc.tCost ? format2DecNumber(calc.tCost) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -3587,6 +3655,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   className="supplier_form"
                                   onChange={(e) => updateRowField(setCustomsRows, row.id, "gp_percent", e.target.value)}
+                                  onBlur={() => handleBlurField(setCustomsRows, row.id, "gp_percent")}
                                   value={row.gp_percent || ""}
                                   placeholder="0.00"
                                 />
@@ -3604,7 +3673,7 @@ export default function ShippingEstimate() {
                                   disabled
                                   type="text"
                                   className="supplier_form"
-                                  value={calc.salesPrice ? calc.salesPrice.toFixed(2) : "0.00"}
+                                  value={calc.salesPrice ? format2DecNumber(calc.salesPrice) : "0.00"}
                                   placeholder="0.00"
                                 />
                               </td>
@@ -3618,9 +3687,10 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   onChange={(e) => updateRowField(setCustomsRows, row.id, "roe", e.target.value)}
+                                  onBlur={() => handleBlurField(setCustomsRows, row.id, "roe", true)}
                                   value={row.roe || ""}
                                   className="supplier_form"
-                                  placeholder="1.00"
+                                  placeholder="1.0000"
                                 />
                               </td>
                               <td>
@@ -3633,7 +3703,7 @@ export default function ShippingEstimate() {
                                     verticalAlign: "middle",
                                   }}
                                   disabled
-                                  value={calc.finalAmt ? calc.finalAmt.toFixed(2) : "0.00"}
+                                  value={calc.finalAmt ? format2DecNumber(calc.finalAmt) : "0.00"}
                                   placeholder="0.00"
                                   className="supplier_form"
                                 />
@@ -3653,6 +3723,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   onChange={(e) => updateRowField(setCustomsRows, row.id, "discPercent", e.target.value)}
+                                  onBlur={() => handleBlurField(setCustomsRows, row.id, "discPercent")}
                                   className="supplier_form"
                                   value={row.discPercent || ""}
                                 />
@@ -3662,7 +3733,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.disc ? calc.disc.toFixed(2) : "0.00"}
+                                  value={calc.disc ? format2DecNumber(calc.disc) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3671,7 +3742,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.exclusive ? calc.exclusive.toFixed(2) : "0.00"}
+                                  value={calc.exclusive ? format2DecNumber(calc.exclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3680,8 +3751,9 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled={!(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)")}
-                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ?? "") : (calc.vat ? calc.vat.toFixed(2) : "0.00")}
+                                  value={(row.vatTyp === "Manual VAT" || row.vatTyp === "Manual VAT (Capital Goods)") ? (row.vat ? format2DecNumber(row.vat) : "0.00") : (calc.vat ? format2DecNumber(calc.vat) : "0.00")}
                                   onChange={(e) => updateRowField(setCustomsRows, row.id, "vat", e.target.value)}
+                                  onBlur={() => handleBlurField(setCustomsRows, row.id, "vat")}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3690,7 +3762,7 @@ export default function ShippingEstimate() {
                                   type="text"
                                   placeholder="0.00"
                                   disabled
-                                  value={calc.inclusive ? calc.inclusive.toFixed(2) : "0.00"}
+                                  value={calc.inclusive ? format2DecNumber(calc.inclusive) : "0.00"}
                                   className="supplier_form"
                                 />
                               </td>
@@ -3717,8 +3789,8 @@ export default function ShippingEstimate() {
                             <td colSpan={6}>
                               <strong> Total - Customs Charges</strong>
                             </td>
-                            <td colSpan={4}> {customsTotalTCost.toFixed(2)} </td>
-                            <td> {customsTotalFinalAmt.toFixed(2)} </td>
+                            <td colSpan={4}> {format2DecNumber(customsTotalTCost)} </td>
+                            <td> {format2DecNumber(customsTotalFinalAmt)} </td>
                             <td></td>
                             <td></td>
                             <td></td>
@@ -3733,14 +3805,14 @@ export default function ShippingEstimate() {
                             <td colSpan={6}>
                               <strong> Total - Charge</strong>
                             </td>
-                            <td colSpan={4}> {sumofall.toFixed(2)} </td>
-                            <td> {sumofRoe.toFixed(2)} </td>
+                            <td colSpan={4}> {format2DecNumber(sumofall)} </td>
+                            <td> {format2DecNumber(sumofRoe)} </td>
                             <td></td>
                             <td></td>
                             <td></td>
                             <td></td>
                             <td></td>
-                            <td> {totalVatInclusive.toFixed(2)} </td>
+                            <td> {format2DecNumber(totalVatInclusive)} </td>
                             <td></td>
                             <td></td>
                           </tr>
