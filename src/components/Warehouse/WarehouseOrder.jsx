@@ -731,7 +731,7 @@ export default function WarehouseOrder() {
                                               className="client_nm"
                                               style={{ fontSize: "18px" }}
                                             >
-                                              {item.warehouse_number}
+                                              {item.customer_name} ({item.warehouse_number})
                                               {/* {item.order_id} */}
                                             </p>
                                             <p

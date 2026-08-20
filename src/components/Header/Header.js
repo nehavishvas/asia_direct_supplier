@@ -10,6 +10,7 @@ import { useContext } from 'react';
 import { MyContext1 } from '../../Context/MyContext';
 import logo from '../../../src/Assests/favicon.png';
 import SideBar from '../Sidebar/SideBar';
+import defaultAvatar from '../../images/profilemenu-65caeb5829a14.png';
 import { useLocation } from "react-router-dom";
 const Header = () => {
   const navigate = useNavigate();
@@ -121,7 +122,13 @@ const Header = () => {
                 </div>
                 <div style={{ width: '35px', height: '35px' }} className='me-0 me-md-5'>
                   <img
-                    src={text ? `${process.env.REACT_APP_BASE_URL_image}${text}` : `${process.env.REACT_APP_BASE_URL_image}${image}`}
+                    src={
+                      text && text !== "null" && text !== "undefined"
+                        ? `${process.env.REACT_APP_BASE_URL_image}${text}`
+                        : (image && image !== "null" && image !== "undefined"
+                            ? `${process.env.REACT_APP_BASE_URL_image}${image}`
+                            : defaultAvatar)
+                    }
                     alt="img"
                     id="basic-button"
                     aria-controls={anchorEl ? 'basic-menu' : undefined}

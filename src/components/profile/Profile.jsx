@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { MyContext1 } from "../../Context/MyContext";
 import CloseIcon from "@mui/icons-material/Close";
+import defaultAvatar from "../../images/profilemenu-65caeb5829a14.png";
 export default function Profile() {
   const [data, setData] = useState({});
   const { text, setText } = useContext(MyContext1);
@@ -154,7 +155,11 @@ export default function Profile() {
                   <div className="row mb-0">
                     <div className="profileImgAdmin mb-5 text-center">
                       <img
-                        src={`${process.env.REACT_APP_BASE_URL_image}${data?.profile}`}
+                        src={
+                          data?.profile && data.profile !== "null" && data.profile !== "undefined"
+                            ? `${process.env.REACT_APP_BASE_URL_image}${data.profile}`
+                            : defaultAvatar
+                        }
                         name="profile"
                         style={{
                           width: "130px",
@@ -275,7 +280,9 @@ export default function Profile() {
                     src={
                       profileImage
                         ? URL.createObjectURL(profileImage)
-                        : `${process.env.REACT_APP_BASE_URL_image}${data?.profile}`
+                        : (data?.profile && data.profile !== "null" && data.profile !== "undefined"
+                            ? `${process.env.REACT_APP_BASE_URL_image}${data.profile}`
+                            : defaultAvatar)
                     }
                     style={{ width: "130px", height: "130px", borderRadius: "50%" }}
                     alt="Profile"
