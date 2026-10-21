@@ -1,97 +1,129 @@
-import { useNavigate } from "react-router-dom"
+import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import CountUp from "react-countup";
+import axios from "axios";
 
 export default function Profilemain() {
-  const navigaet = useNavigate()
-  return (
+  const navigate = useNavigate();
+  const [leaveCount, setLeaveCount] = useState(0);
 
-    <div class="wpWrapper">
+  useEffect(() => {
+    const fetchLeaveCount = async () => {
+      try {
+        const supplier_id = JSON.parse(localStorage.getItem("data123"));
+        if (supplier_id?.id) {
+          const response = await axios.post(
+            `${process.env.REACT_APP_BASE_URL}getMySupplierLeaves`,
+            {
+              page: 1,
+              limit: 10,
+              search: "",
+              supplier_id: supplier_id.id,
+            }
+          );
+          if (response.data?.total !== undefined) {
+            setLeaveCount(response.data.total);
+          } else if (response.data?.data && Array.isArray(response.data.data)) {
+            setLeaveCount(response.data.data.length);
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching supplier leaves:", error);
+      }
+    };
+    fetchLeaveCount();
+  }, []);
+
+  return (
+    <div className="wpWrapper dash_wrap">
       <div className="container-fluid">
-        <div class="row g-4">
-          <div class="col-xl-3 col-lg-4 col-md-4 col-sm-6"
-            onClick={() => { navigaet('/supplier/Attendancemanagement') }}
+        <div className="row g-4">
+          <div
+            className="col-xl-3 col-lg-4 col-md-4 col-sm-6"
+            onClick={() => {
+              navigate("/supplier/Attendancemanagement");
+            }}
           >
-            <div class="cardDash">
-              <h4 className="hd_dash">Leave</h4>
-              <div class="iconParent">
-                <div class="cardContent">
+            <div className="cardDash">
+              <div className="iconParent">
+                <div className="cardContent">
+                  <h4 className="hd_dash">Leave</h4>
                   <p className="para_dash">
+                    <CountUp end={leaveCount} />
                   </p>
                 </div>
-                <div class="iconGrad">
-                  <i className="fa fa-user"></i>
+                <div className="iconGrad">
+                  <i className="fa fa-calendar"></i>
                 </div>
               </div>
-              <div class="cardBottom bg1">
+              <div className="cardBottom">
                 <p>View More</p>
-                <i class="fi fi-rr-angle-double-small-right"></i>
+                <i className="fi fi-rr-angle-double-small-right"></i>
               </div>
             </div>
           </div>
-          <div class="col-xl-3 col-lg-4 col-md-4 col-sm-6"
-          //  onClick={() => { navigaet('/Admin/managefreight') }}
-          >
-            <div class="cardDash">
-              <h4 className="hd_dash">Conversion</h4>
-              <div class="iconParent">
-                <div class="cardContent">
+
+          <div className="col-xl-3 col-lg-4 col-md-4 col-sm-6">
+            <div className="cardDash">
+              <div className="iconParent">
+                <div className="cardContent">
+                  <h4 className="hd_dash">Conversion</h4>
                   <p className="para_dash">
-                    {/* <CountUp end={countdata?.no_of_freights} /> */}
+                    <CountUp end={0} />
                   </p>
                 </div>
-                <div class="iconGrad">
-                  <i className="fa fa-plane"></i>
+                <div className="iconGrad">
+                  <i className="fa fa-line-chart"></i>
                 </div>
               </div>
-              <div class="cardBottom bg2">
+              <div className="cardBottom">
                 <p>View More</p>
-                <i class="fi fi-rr-angle-double-small-right"></i>
+                <i className="fi fi-rr-angle-double-small-right"></i>
               </div>
             </div>
           </div>
-          <div class="col-xl-3 col-lg-4 col-md-4 col-sm-6"
-          // onClick={() => { navigaet('/Admin/order') }}
-          >
-            <div class="cardDash">
-              <h4 className="hd_dash">FeedBack</h4>
-              <div class="iconParent">
-                <div class="cardContent">
+
+          <div className="col-xl-3 col-lg-4 col-md-4 col-sm-6">
+            <div className="cardDash">
+              <div className="iconParent">
+                <div className="cardContent">
+                  <h4 className="hd_dash">FeedBack</h4>
                   <p className="para_dash">
-                    {/* <CountUp end={countdata?.no_of_orders} /> */}
+                    <CountUp end={0} />
                   </p>
                 </div>
-                <div class="iconGrad">
-                  <i className="fa fa-truck"></i>
+                <div className="iconGrad">
+                  <i className="fa fa-comments"></i>
                 </div>
               </div>
-              <div class="cardBottom bg3">
+              <div className="cardBottom">
                 <p>View More</p>
-                <i class="fi fi-rr-angle-double-small-right"></i>
+                <i className="fi fi-rr-angle-double-small-right"></i>
               </div>
             </div>
           </div>
-          <div class="col-xl-3 col-lg-4 col-md-4 col-sm-6"
-          // onClick={() => { navigaet('/Admin/custom-clearance-order') }}
-          >
-            <div class="cardDash">
-              <h4 className="hd_dash">Rating</h4>
-              <div class="iconParent">
-                <div class="cardContent">
+
+          <div className="col-xl-3 col-lg-4 col-md-4 col-sm-6">
+            <div className="cardDash">
+              <div className="iconParent">
+                <div className="cardContent">
+                  <h4 className="hd_dash">Rating</h4>
                   <p className="para_dash">
+                    <CountUp end={0} />
                   </p>
                 </div>
-                <div class="iconGrad">
-                  <i className="fa fa-bars"></i>
+                <div className="iconGrad">
+                  <i className="fa fa-star"></i>
                 </div>
               </div>
-              <div class="cardBottom bg4">
+              <div className="cardBottom">
                 <p>View More</p>
-                <i class="fi fi-rr-angle-double-small-right"></i>
+                <i className="fi fi-rr-angle-double-small-right"></i>
               </div>
             </div>
           </div>
         </div>
       </div>
     </div>
-
-  )
+  );
 }

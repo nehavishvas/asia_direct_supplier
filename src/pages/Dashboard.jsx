@@ -31,16 +31,16 @@ export default function Dashboard() {
           <div class="row g-4">
             <div class="col-lg-3" onClick={() => { navigaet('/supplier/manage-customer') }}>
               <div class="cardDash">
-                <h4 className="hd_dash">Clients</h4>
                 <div class="iconParent">
                   <div class="cardContent">
+                    <h4 className="hd_dash">Clients</h4>
                     <p className="para_dash"><CountUp end={countdata?.no_of_clients} /></p>
                   </div>
                   <div class="iconGrad">
                     <i className="fa fa-user"></i>
                   </div>
                 </div>
-                <div class="cardBottom bg1">
+                <div class="cardBottom">
                   <p>View More</p>
                   <i class="fi fi-rr-angle-double-small-right"></i>
                 </div>
@@ -48,16 +48,16 @@ export default function Dashboard() {
             </div>
             <div class="col-lg-3" onClick={() => { navigaet('/supplier/managefreight') }}>
               <div class="cardDash">
-                <h4 className="hd_dash">Freights</h4>
                 <div class="iconParent">
                   <div class="cardContent">
+                    <h4 className="hd_dash">Freights</h4>
                     <p className="para_dash"><CountUp end={countdata?.no_of_freights} /></p>
                   </div>
                   <div class="iconGrad">
                     <i className="fa fa-plane"></i>
                   </div>
                 </div>
-                <div class="cardBottom bg2">
+                <div class="cardBottom">
                   <p>View More</p>
                   <i class="fi fi-rr-angle-double-small-right"></i>
                 </div>
@@ -65,16 +65,16 @@ export default function Dashboard() {
             </div>
             <div class="col-lg-3" onClick={() => { navigaet('/supplier/order') }}>
               <div class="cardDash">
-                <h4 className="hd_dash">Orders</h4>
                 <div class="iconParent">
                   <div class="cardContent">
+                    <h4 className="hd_dash">Orders</h4>
                     <p className="para_dash"><CountUp end={countdata?.no_of_orders} /></p>
                   </div>
                   <div class="iconGrad">
                     <i className="fa fa-truck"></i>
                   </div>
                 </div>
-                <div class="cardBottom bg3">
+                <div class="cardBottom">
                   <p>View More</p>
                   <i class="fi fi-rr-angle-double-small-right"></i>
                 </div>
@@ -82,16 +82,16 @@ export default function Dashboard() {
             </div>
             <div class="col-lg-3" onClick={() => { navigaet('/supplier/custom-clearance-order') }}>
               <div class="cardDash">
-                <h4 className="hd_dash">Clearances</h4>
                 <div class="iconParent">
                   <div class="cardContent">
+                    <h4 className="hd_dash">Clearances</h4>
                     <p className="para_dash"><CountUp end={countdata?.no_of_clearance} /></p>
                   </div>
                   <div class="iconGrad">
                     <i className="fa fa-bars"></i>
                   </div>
                 </div>
-                <div class="cardBottom bg1">
+                <div class="cardBottom">
                   <p>View More</p>
                   <i class="fi fi-rr-angle-double-small-right"></i>
                 </div>
@@ -99,16 +99,16 @@ export default function Dashboard() {
             </div>
             <div class="col-lg-3" onClick={() => { navigaet('/supplier/calculation-order') }} >
               <div class="cardDash">
-                <h4 className="hd_dash">Clearance Orders</h4>
                 <div class="iconParent">
                   <div class="cardContent">
+                    <h4 className="hd_dash">Clearance Orders</h4>
                     <p className="para_dash"><CountUp end={countdata?.no_Of_clearanceOrder} /></p>
                   </div>
                   <div class="iconGrad">
                     <i className="fa fa-codepen"></i>
                   </div>
                 </div>
-                <div class="cardBottom bg2">
+                <div class="cardBottom">
                   <p>View More</p>
                   <i class="fi fi-rr-angle-double-small-right"></i>
                 </div>

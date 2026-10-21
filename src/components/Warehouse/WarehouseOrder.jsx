@@ -32,6 +32,8 @@ export default function WarehouseOrder() {
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [productModalOpen1, setProductModalOpen1] = useState(false);
   const [productModalopenmodal, setProductModalopenmodal] = useState(false);
+  const [addProductPictures, setAddProductPictures] = useState([]);
+  const [editProductPictures, setEditProductPictures] = useState([]);
   const [orderID122, setOrderId122] = useState(false);
   const [warehouseID, setWarehouseID] = useState(null); //
   const [loader, setLoader] = useState(false);
@@ -472,9 +474,162 @@ export default function WarehouseOrder() {
       toast.error(response.data.message);
     }
   };
+  const getProductPictureBaseUrl = () => {
+    let base = (
+      process.env.REACT_APP_BASE_URL_Product ||
+      process.env.REACT_APP_BASE_URLSOCKET ||
+      (process.env.REACT_APP_BASE_URL
+        ? process.env.REACT_APP_BASE_URL.replace(/\/api\/?$/, "/")
+        : "") ||
+      "http://192.168.1.72:8080/"
+    ).trim();
+
+    if (!base.endsWith("/")) {
+      base += "/";
+    }
+    return base;
+  };
+
+  const getPictureUrls = (pictures) => {
+    if (!pictures) return [];
+    let list = [];
+    if (Array.isArray(pictures)) {
+      list = pictures;
+    } else if (typeof pictures === "string") {
+      const trimmed = pictures.trim();
+      if (!trimmed) return [];
+      if (
+        (trimmed.startsWith("[") && trimmed.endsWith("]")) ||
+        (trimmed.startsWith("{") && trimmed.endsWith("}"))
+      ) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) {
+            list = parsed;
+          } else if (parsed && typeof parsed === "object") {
+            list = Object.values(parsed);
+          } else {
+            list = [parsed];
+          }
+        } catch (e) {
+          list = trimmed.split(",").map((s) => s.trim()).filter(Boolean);
+        }
+      } else {
+        list = trimmed.split(",").map((s) => s.trim()).filter(Boolean);
+      }
+    } else if (typeof pictures === "object") {
+      list = Object.values(pictures);
+    }
+
+    const base = getProductPictureBaseUrl();
+
+    return list
+      .map((item) => {
+        if (!item) return "";
+        let raw = "";
+        if (typeof item === "string") {
+          raw = item.trim();
+        } else if (typeof item === "object") {
+          raw =
+            item.file ||
+            item.url ||
+            item.image ||
+            item.path ||
+            item.picture ||
+            "";
+        }
+        if (!raw) return "";
+
+        if (
+          raw.startsWith("http://") ||
+          raw.startsWith("https://") ||
+          raw.startsWith("data:") ||
+          raw.startsWith("blob:")
+        ) {
+          return encodeURI(raw);
+        }
+
+        let cleaned = raw.replace(/^\/+/, "");
+        if (base.endsWith("/product_pictures/") && cleaned.startsWith("product_pictures/")) {
+          cleaned = cleaned.replace(/^product_pictures\//, "");
+        } else if (!base.includes("/product_pictures/") && !cleaned.startsWith("product_pictures/")) {
+          cleaned = `product_pictures/${cleaned}`;
+        }
+
+        return encodeURI(`${base}${cleaned}`);
+      })
+      .filter(Boolean);
+  };
+
+  const handleAddPicturesChange = (e) => {
+    const files = Array.from(e.target.files);
+    if (!files || files.length === 0) return;
+
+    if (addProductPictures.length + files.length > 4) {
+      toast.error("You can upload a maximum of 4 images.");
+      const remaining = 4 - addProductPictures.length;
+      if (remaining > 0) {
+        setAddProductPictures((prev) => [...prev, ...files.slice(0, remaining)]);
+      }
+    } else {
+      setAddProductPictures((prev) => [...prev, ...files]);
+    }
+    e.target.value = "";
+  };
+
+  const removeAddPicture = (index) => {
+    setAddProductPictures((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleEditPicturesChange = (e) => {
+    const files = Array.from(e.target.files);
+    if (!files || files.length === 0) return;
+
+    if (editProductPictures.length + files.length > 4) {
+      toast.error("You can upload a maximum of 4 images.");
+      const remaining = 4 - editProductPictures.length;
+      if (remaining > 0) {
+        setEditProductPictures((prev) => [...prev, ...files.slice(0, remaining)]);
+      }
+    } else {
+      setEditProductPictures((prev) => [...prev, ...files]);
+    }
+    e.target.value = "";
+  };
+
+  const removeEditPicture = (index) => {
+    setEditProductPictures((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleProduct = (item) => {
     setWarehoyseid(item.id);
     setDataProduct(item);
+    setProductData({
+      product_description: "",
+      hazardous: "",
+      date_received: "",
+      package_type: "",
+      packages: "",
+      dimension: "",
+      weight: "",
+      warehouse_ref: "",
+      freight: "",
+      groupage_batch_ref: "",
+      supplier: "",
+      warehouse_receipt_number: "",
+      date_dispatched: "",
+      supplier_address: "",
+      warehouse_collect: "",
+      costs_to_collect: "",
+      port_of_loading: "",
+      warehouse_dispatch: "",
+      warehouse_cost: "",
+      cost_to_dispatch: "",
+      waybill_ref: "",
+      supplier_email: "",
+      supplier_contact: "",
+    });
+    setAddProductPictures([]);
     setProductModalOpen(true);
   };
   const handleProductview = async (item) => {
@@ -497,55 +652,80 @@ export default function WarehouseOrder() {
   };
   const closesetProductModalOpen = () => {
     setProductModalOpen(false);
+    setAddProductPictures([]);
   };
   const handlechangegetdatainput = (e) => {
     const { name, value } = e.target;
     setProductData({ ...productData, [name]: value });
   };
   const handleClickAssdsdsdsignId = async () => {
-    const tracking_id = `OR000${dataProduct.order_id}`;
-    const payload = {
-      user_id: datauserId.id,
-      order_id: dataProduct.order_id,
-      added_by: "4",
-      supplier_warehouse_id: warehoyseid,
-      warehouse_order_id: dataProduct.warehouse_id,
-      product_description: productData.product_description,
-      hazardous: productData.hazardous,
-      date_received: productData.date_received,
-      package_type: productData.package_type,
-      packages: productData.packages,
-      dimension: productData.dimension,
-      weight: productData.weight,
-      warehouse_ref: productData.warehouse_ref,
-      freight: productData.freight,
-      groupage_batch_ref: productData.groupage_batch_ref,
-      supplier: productData.supplier,
-      warehouse_receipt_number: productData.warehouse_receipt_number,
-      tracking_number: tracking_id,
-      date_dispatched: productData.date_dispatched,
-      supplier_address: productData.supplier_address,
-      warehouse_collect: productData.warehouse_collect,
-      costs_to_collect: productData.costs_to_collect,
-      port_of_loading: productData.port_of_loading,
-      warehouse_dispatch: productData.warehouse_dispatch,
-      warehouse_cost: productData.warehouse_cost,
-      cost_to_dispatch: productData.cost_to_dispatch,
-      waybill_ref: productData.waybill_ref,
-      supplier_email: productData.supplier_email,
-      supplier_contact: productData.supplier_contact,
-    };
-    console.log(payload);
-    const response = await axios.post(
-      `${process.env.REACT_APP_BASE_URL}addSupplierWarehouseProduct`,
-      payload,
-    );
-    if (response.data.success === true) {
-      toast.success(response.data.message);
-      closesetProductModalOpen();
-      getData();
-    } else {
-      toast.error(response.data.message);
+    try {
+      const tracking_id = `OR000${dataProduct?.order_id || ""}`;
+      const formData = new FormData();
+      formData.append("user_id", datauserId?.id || "");
+      formData.append("order_id", dataProduct?.order_id || "");
+      formData.append("added_by", "4");
+      formData.append("supplier_warehouse_id", warehoyseid || "");
+      formData.append("warehouse_order_id", dataProduct?.warehouse_id || "");
+      formData.append("product_description", productData?.product_description || "");
+      formData.append("hazardous", productData?.hazardous || "");
+      formData.append("date_received", productData?.date_received || "");
+      formData.append("package_type", productData?.package_type || "");
+      formData.append("packages", productData?.packages || "");
+      formData.append("dimension", productData?.dimension || "");
+      formData.append("weight", productData?.weight || "");
+      formData.append("warehouse_ref", productData?.warehouse_ref || "");
+      formData.append("freight", productData?.freight || "");
+      formData.append("groupage_batch_ref", productData?.groupage_batch_ref || "");
+      formData.append("supplier", productData?.supplier || "");
+      formData.append("warehouse_receipt_number", productData?.warehouse_receipt_number || "");
+      formData.append("tracking_number", tracking_id);
+      formData.append("date_dispatched", productData?.date_dispatched || "");
+      formData.append("supplier_address", productData?.supplier_address || "");
+      formData.append("warehouse_collect", productData?.warehouse_collect || "");
+      formData.append("costs_to_collect", productData?.costs_to_collect || "");
+      formData.append("port_of_loading", productData?.port_of_loading || "");
+      formData.append("warehouse_dispatch", productData?.warehouse_dispatch || "");
+      formData.append("warehouse_cost", productData?.warehouse_cost || "");
+      formData.append("cost_to_dispatch", productData?.cost_to_dispatch || "");
+      formData.append("waybill_ref", productData?.waybill_ref || "");
+      formData.append("supplier_email", productData?.supplier_email || "");
+      formData.append("supplier_contact", productData?.supplier_contact || "");
+
+      if (addProductPictures && addProductPictures.length > 0) {
+        addProductPictures.forEach((file) => {
+          formData.append("pictures", file);
+        });
+      }
+
+      console.log("Add Product FormData:");
+      for (let pair of formData.entries()) {
+        console.log(pair[0], pair[1]);
+      }
+
+      const response = await axios.post(
+        `${process.env.REACT_APP_BASE_URL}addSupplierWarehouseProduct`,
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        },
+      );
+      if (response.data.success === true) {
+        toast.success(response.data.message || "Product added successfully");
+        closesetProductModalOpen();
+        getData(currentPage);
+      } else {
+        toast.error(response.data.message || "Failed to add product");
+      }
+    } catch (error) {
+      console.error("Error adding product:", error);
+      if (error.response) {
+        toast.error(error.response.data?.message || "Server error");
+      } else {
+        toast.error(error.message || "Error adding product");
+      }
     }
   };
   const editmodalopen1 = (item) => {
@@ -571,57 +751,80 @@ export default function WarehouseOrder() {
   const editmodalopen1product = (item) => {
     console.log(item);
     setProductData(item);
+    setEditProductPictures([]);
     setProductModalOpen1(true);
   };
   const closeeditprocutmodal = () => {
     setProductModalOpen1(false);
+    setEditProductPictures([]);
   };
   const editproduct123 = async () => {
     console.log(productData);
     try {
-      const payload = {
-        id: productData.id,
-        warehouse_products_id: productData.id,
-        product_description: productData.product_description,
-        hazardous: productData.hazardous,
-        date_received: productData.date_received,
-        package_type: productData.package_type,
-        packages: productData.packages,
-        dimension: productData.dimension,
-        weight: productData.weight,
-        warehouse_ref: productData.warehouse_ref,
-        freight: productData.freight,
-        groupage_batch_ref: productData.groupage_batch_ref,
-        supplier: productData.supplier,
-        warehouse_receipt_number: productData.warehouse_receipt_number,
-        tracking_number: productData.tracking_number,
-        date_dispatched: productData.date_dispatched,
-        supplier_address: productData.supplier_address,
-        warehouse_collect: productData.warehouse_collect,
-        costs_to_collect: productData.costs_to_collect,
-        port_of_loading: productData.port_of_loading,
-        warehouse_dispatch: productData.warehouse_dispatch,
-        warehouse_cost: productData.warehouse_cost,
-        cost_to_dispatch: productData.cost_to_dispatch,
-        waybill_ref: productData.waybill_ref,
-        supplier_email: productData.supplier_email,
-        supplier_contact: productData.supplier_contact,
-      };
+      const formData = new FormData();
+      formData.append("id", productData?.id || "");
+      formData.append("warehouse_products_id", productData?.id || "");
+      formData.append("product_description", productData?.product_description || "");
+      formData.append("hazardous", productData?.hazardous || "");
+      formData.append("date_received", productData?.date_received || "");
+      formData.append("package_type", productData?.package_type || "");
+      formData.append("packages", productData?.packages || "");
+      formData.append("dimension", productData?.dimension || "");
+      formData.append("weight", productData?.weight || "");
+      formData.append("warehouse_ref", productData?.warehouse_ref || "");
+      formData.append("freight", productData?.freight || "");
+      formData.append("groupage_batch_ref", productData?.groupage_batch_ref || "");
+      formData.append("supplier", productData?.supplier || "");
+      formData.append("warehouse_receipt_number", productData?.warehouse_receipt_number || "");
+      formData.append("tracking_number", productData?.tracking_number || "");
+      formData.append("date_dispatched", productData?.date_dispatched || "");
+      formData.append("supplier_address", productData?.supplier_address || "");
+      formData.append("warehouse_collect", productData?.warehouse_collect || "");
+      formData.append("costs_to_collect", productData?.costs_to_collect || "");
+      formData.append("port_of_loading", productData?.port_of_loading || "");
+      formData.append("warehouse_dispatch", productData?.warehouse_dispatch || "");
+      formData.append("warehouse_cost", productData?.warehouse_cost || "");
+      formData.append("cost_to_dispatch", productData?.cost_to_dispatch || "");
+      formData.append("waybill_ref", productData?.waybill_ref || "");
+      formData.append("supplier_email", productData?.supplier_email || "");
+      formData.append("supplier_contact", productData?.supplier_contact || "");
+
+      if (editProductPictures && editProductPictures.length > 0) {
+        editProductPictures.forEach((file) => {
+          formData.append("pictures", file);
+        });
+      }
+
+      console.log("Update Product FormData:");
+      for (let pair of formData.entries()) {
+        console.log(pair[0], pair[1]);
+      }
+
       const response = await axios.post(
         `${process.env.REACT_APP_BASE_URL}updateSupplierWarehouseProduct`,
-        payload,
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        },
       );
       if (response.data.success === true) {
-        toast.success(response.data.message);
-        getData();
+        toast.success(response.data.message || "Product updated successfully");
+        getData(currentPage);
         closeeditprocutmodal();
         setModalproduct33();
         editmodalclose1();
       } else {
-        toast.error(response.data.message);
+        toast.error(response.data.message || "Failed to update product");
       }
     } catch (error) {
-      toast.error("Error updating product");
+      console.error("Error updating product:", error);
+      if (error.response) {
+        toast.error(error.response.data?.message || "Server error");
+      } else {
+        toast.error(error.message || "Error updating product");
+      }
     }
   };
   useEffect(() => {
@@ -931,6 +1134,7 @@ export default function WarehouseOrder() {
                                   <th>Package Type</th>
                                   <th>Packages</th>
                                   <th>Weight</th>
+                                  <th>Pictures</th>
                                   <th>Action</th>
                                 </tr>
                               </thead>
@@ -941,14 +1145,65 @@ export default function WarehouseOrder() {
                                       <td>{doc?.product_description}</td>
                                       <td>{doc?.hazardous}</td>
                                       <td>
-                                        {new Date(
-                                          doc?.date_received,
-                                        ).toLocaleDateString("en-GB")}
+                                        {doc?.date_received
+                                          ? new Date(
+                                              doc?.date_received,
+                                            ).toLocaleDateString("en-GB")
+                                          : "-"}
                                       </td>
                                       <td>{doc?.dimension}</td>
                                       <td>{doc?.package_type}</td>
                                       <td>{doc?.packages}</td>
                                       <td>{doc?.weight}</td>
+                                      <td>
+                                        {getPictureUrls(doc?.pictures).length > 0 ? (
+                                          <div className="d-flex gap-1 align-items-center">
+                                            {getPictureUrls(doc?.pictures)
+                                              .slice(0, 2)
+                                              .map((url, pIdx) => (
+                                                <a
+                                                  key={pIdx}
+                                                  href={url}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                >
+                                                  <img
+                                                    src={url}
+                                                    alt=""
+                                                    onError={(e) => {
+                                                      if (url.includes("/product_pictures/")) {
+                                                        const docUrl = url.replace("/product_pictures/", "/documents/");
+                                                        if (e.target.src !== docUrl) {
+                                                          e.target.src = docUrl;
+                                                          return;
+                                                        }
+                                                      }
+                                                      e.target.onerror = null;
+                                                    }}
+                                                    style={{
+                                                      width: "32px",
+                                                      height: "32px",
+                                                      objectFit: "cover",
+                                                      borderRadius: "4px",
+                                                      border: "1px solid #ddd",
+                                                      backgroundColor: "#f8f9fa",
+                                                    }}
+                                                  />
+                                                </a>
+                                              ))}
+                                            {getPictureUrls(doc?.pictures).length > 2 && (
+                                              <span
+                                                className="badge bg-secondary"
+                                                style={{ fontSize: "11px" }}
+                                              >
+                                                +{getPictureUrls(doc?.pictures).length - 2}
+                                              </span>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <span className="text-muted">-</span>
+                                        )}
+                                      </td>
                                       <td className="tableICon">
                                         <i
                                           onClick={() => {
@@ -969,7 +1224,7 @@ export default function WarehouseOrder() {
                                   ))
                                 ) : (
                                   <tr>
-                                    <td colSpan="2">No documents available.</td>
+                                    <td colSpan="9">No documents available.</td>
                                   </tr>
                                 )}
                               </tbody>
@@ -2344,6 +2599,119 @@ export default function WarehouseOrder() {
                                   placeholder="warehouse name"
                                 ></input>
                               </div>
+                              <div className="col-md-12">
+                                <label>Product Pictures (Max 4)</label>
+                                {getPictureUrls(productData?.pictures).length > 0 && (
+                                  <div className="mb-2">
+                                    <small className="text-muted d-block mb-1">
+                                      Current Pictures:
+                                    </small>
+                                    <div className="d-flex flex-wrap gap-2">
+                                      {getPictureUrls(productData?.pictures).map((url, idx) => (
+                                        <div
+                                          key={idx}
+                                          style={{
+                                            width: "70px",
+                                            height: "70px",
+                                            borderRadius: "6px",
+                                            overflow: "hidden",
+                                            border: "1px solid #ddd",
+                                            backgroundColor: "#f8f9fa",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                          }}
+                                        >
+                                          <a href={url} target="_blank" rel="noopener noreferrer" style={{ width: "100%", height: "100%", display: "block" }}>
+                                            <img
+                                              src={url}
+                                              alt={`current-pic-${idx}`}
+                                              onError={(e) => {
+                                                if (url.includes("/product_pictures/")) {
+                                                  const docUrl = url.replace("/product_pictures/", "/documents/");
+                                                  if (e.target.src !== docUrl) {
+                                                    e.target.src = docUrl;
+                                                    return;
+                                                  }
+                                                }
+                                                e.target.onerror = null;
+                                              }}
+                                              style={{
+                                                width: "100%",
+                                                height: "100%",
+                                                objectFit: "cover",
+                                              }}
+                                            />
+                                          </a>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                                <input
+                                  type="file"
+                                  className="form-control"
+                                  name="pictures"
+                                  multiple
+                                  accept="image/*"
+                                  onChange={handleEditPicturesChange}
+                                />
+                                <small className="text-muted d-block mt-1">
+                                  Upload new images (Max 4 images allowed. {editProductPictures.length}/4 selected).
+                                </small>
+                                {editProductPictures.length > 0 && (
+                                  <div className="d-flex flex-wrap gap-2 mt-2">
+                                    {editProductPictures.map((file, index) => (
+                                      <div
+                                        key={index}
+                                        style={{
+                                          position: "relative",
+                                          width: "70px",
+                                          height: "70px",
+                                          borderRadius: "6px",
+                                          overflow: "hidden",
+                                          border: "1px solid #ddd",
+                                        }}
+                                      >
+                                        <img
+                                          src={URL.createObjectURL(file)}
+                                          alt={`edit-preview-${index}`}
+                                          style={{
+                                            width: "100%",
+                                            height: "100%",
+                                            objectFit: "cover",
+                                          }}
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => removeEditPicture(index)}
+                                          style={{
+                                            position: "absolute",
+                                            top: "2px",
+                                            right: "2px",
+                                            background: "rgba(220, 53, 69, 0.9)",
+                                            color: "#fff",
+                                            border: "none",
+                                            borderRadius: "50%",
+                                            width: "20px",
+                                            height: "20px",
+                                            fontSize: "12px",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            cursor: "pointer",
+                                            padding: 0,
+                                            lineHeight: 1,
+                                          }}
+                                          title="Remove picture"
+                                        >
+                                          ×
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                             <button
                               className="blueBtn mt-3"
@@ -2674,6 +3042,53 @@ export default function WarehouseOrder() {
                                   disabled
                                 ></input>
                               </div>
+                              <div className="col-md-12">
+                                <label>Pictures</label>
+                                <div className="d-flex flex-wrap gap-2 mt-1">
+                                  {getPictureUrls(productData?.pictures).length > 0 ? (
+                                    getPictureUrls(productData?.pictures).map((url, idx) => (
+                                      <div
+                                        key={idx}
+                                        style={{
+                                          width: "70px",
+                                          height: "70px",
+                                          borderRadius: "6px",
+                                          overflow: "hidden",
+                                          border: "1px solid #ddd",
+                                          backgroundColor: "#f8f9fa",
+                                          display: "flex",
+                                          alignItems: "center",
+                                          justifyContent: "center",
+                                        }}
+                                      >
+                                        <a href={url} target="_blank" rel="noopener noreferrer" style={{ width: "100%", height: "100%", display: "block" }}>
+                                          <img
+                                            src={url}
+                                            alt={`view-pic-${idx}`}
+                                            onError={(e) => {
+                                              if (url.includes("/product_pictures/")) {
+                                                const docUrl = url.replace("/product_pictures/", "/documents/");
+                                                if (e.target.src !== docUrl) {
+                                                  e.target.src = docUrl;
+                                                  return;
+                                                }
+                                              }
+                                              e.target.onerror = null;
+                                            }}
+                                            style={{
+                                              width: "100%",
+                                              height: "100%",
+                                              objectFit: "cover",
+                                            }}
+                                          />
+                                        </a>
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <p className="text-muted small">No pictures uploaded</p>
+                                  )}
+                                </div>
+                              </div>
                             </div>
 
                           </div>
@@ -2719,6 +3134,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="product_description"
+                                  value={productData?.product_description || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2728,6 +3144,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="hazardous"
+                                  value={productData?.hazardous || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2739,6 +3156,11 @@ export default function WarehouseOrder() {
                                   type="date"
                                   className="form-control"
                                   name="date_received"
+                                  value={
+                                    productData?.date_received
+                                      ? productData.date_received.split("T")[0]
+                                      : ""
+                                  }
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2748,6 +3170,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="package_type"
+                                  value={productData?.package_type || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2758,6 +3181,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="packages"
+                                  value={productData?.packages || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2767,6 +3191,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="dimension"
+                                  value={productData?.dimension || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2777,6 +3202,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="weight"
+                                  value={productData?.weight || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="0.00"
                                 ></input>
@@ -2786,6 +3212,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="warehouse_ref"
+                                  value={productData?.warehouse_ref || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2793,18 +3220,13 @@ export default function WarehouseOrder() {
 
                               <div className="col-md-6">
                                 <label>Freight</label>
-                                {/* <input
-                                  className="form-control"
-                                  name="freight"
-                                  onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
-                                ></input> */}
                                 <select
                                   className="form-control"
                                   name="freight"
+                                  value={productData?.freight || ""}
                                   onChange={handlechangegetdatainput}
                                 >
-                                  <option>select</option>
+                                  <option value="">select</option>
                                   <option value="Sea">Sea</option>
                                   <option value="Air">Air</option>
                                   <option value="Road">Road</option>
@@ -2815,6 +3237,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="groupage_batch_ref"
+                                  value={productData?.groupage_batch_ref || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2825,6 +3248,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="warehouse_receipt_number"
+                                  value={productData?.warehouse_receipt_number || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2835,6 +3259,11 @@ export default function WarehouseOrder() {
                                   type="date"
                                   className="form-control"
                                   name="date_dispatched"
+                                  value={
+                                    productData?.date_dispatched
+                                      ? productData.date_dispatched.split("T")[0]
+                                      : ""
+                                  }
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2845,6 +3274,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="supplier_address"
+                                  value={productData?.supplier_address || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2854,6 +3284,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="warehouse_collect"
+                                  value={productData?.warehouse_collect || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2864,6 +3295,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="costs_to_collect"
+                                  value={productData?.costs_to_collect || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2873,6 +3305,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="port_of_loading"
+                                  value={productData?.port_of_loading || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2883,6 +3316,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="warehouse_dispatch"
+                                  value={productData?.warehouse_dispatch || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2892,6 +3326,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="warehouse_cost"
+                                  value={productData?.warehouse_cost || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2902,6 +3337,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="cost_to_dispatch"
+                                  value={productData?.cost_to_dispatch || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2911,6 +3347,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="waybill_ref"
+                                  value={productData?.waybill_ref || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2921,6 +3358,7 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="supplier_email"
+                                  value={productData?.supplier_email || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
@@ -2930,9 +3368,76 @@ export default function WarehouseOrder() {
                                 <input
                                   className="form-control"
                                   name="supplier_contact"
+                                  value={productData?.supplier_contact || ""}
                                   onChange={handlechangegetdatainput}
                                   placeholder="warehouse name"
                                 ></input>
+                              </div>
+                              <div className="col-md-12">
+                                <label>Product Pictures (Max 4)</label>
+                                <input
+                                  type="file"
+                                  className="form-control"
+                                  name="pictures"
+                                  multiple
+                                  accept="image/*"
+                                  onChange={handleAddPicturesChange}
+                                />
+                                <small className="text-muted d-block mt-1">
+                                  You can select up to 4 images ({addProductPictures.length}/4 selected).
+                                </small>
+                                {addProductPictures.length > 0 && (
+                                  <div className="d-flex flex-wrap gap-2 mt-2">
+                                    {addProductPictures.map((file, index) => (
+                                      <div
+                                        key={index}
+                                        style={{
+                                          position: "relative",
+                                          width: "70px",
+                                          height: "70px",
+                                          borderRadius: "6px",
+                                          overflow: "hidden",
+                                          border: "1px solid #ddd",
+                                        }}
+                                      >
+                                        <img
+                                          src={URL.createObjectURL(file)}
+                                          alt={`preview-${index}`}
+                                          style={{
+                                            width: "100%",
+                                            height: "100%",
+                                            objectFit: "cover",
+                                          }}
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => removeAddPicture(index)}
+                                          style={{
+                                            position: "absolute",
+                                            top: "2px",
+                                            right: "2px",
+                                            background: "rgba(220, 53, 69, 0.9)",
+                                            color: "#fff",
+                                            border: "none",
+                                            borderRadius: "50%",
+                                            width: "20px",
+                                            height: "20px",
+                                            fontSize: "12px",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            cursor: "pointer",
+                                            padding: 0,
+                                            lineHeight: 1,
+                                          }}
+                                          title="Remove picture"
+                                        >
+                                          ×
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
                             <button

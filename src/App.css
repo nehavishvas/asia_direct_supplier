@@ -122,7 +122,7 @@ th {
 }
 
 .sidebar {
-  width: 5px;
+  width: 250px;
   background: var(--blue);
   height: 100vh;
   overflow-y: auto;
@@ -195,7 +195,6 @@ th {
   margin-left: 10px;
   border-radius: 5px;
   background: var(--gray);
-
   color: var(--gray);
 }
 
@@ -833,22 +832,27 @@ ul.navbar-nav i {
 }
 
 .iconGrad {
-  /* background: #0b4170; */
-  color: #1d2044;
-  /* top: 0px;
-  left: 0px;
-  height: 50px;
-  width: 50px;
-  font-weight: 600;
-  padding: 5px;
-  border-radius: 5px;
-  padding-top: 11px;
-  text-align: center;
-  margin-top: -23px; */
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  background-color: #0a2540;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(10, 37, 64, 0.2);
+  flex-shrink: 0;
+  transition: transform 0.25s ease;
+}
+
+.cardDash:hover .iconGrad {
+  transform: scale(1.05);
 }
 
 .iconGrad i {
-  font-size: 40px;
+  font-size: 18px;
+  color: #ffffff;
 }
 
 .iconParent {
@@ -856,62 +860,69 @@ ul.navbar-nav i {
   background-color: white;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 30px 30px;
+  padding: 20px 22px 18px 22px;
   cursor: pointer;
 }
 
 .cardDash {
-  box-shadow: rgba(99, 99, 99, 0.2) 0px 2px 8px 0px;
+  background-color: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #edf2f7;
+  box-shadow: 0 4px 18px 0 rgba(0, 0, 0, 0.05);
+  overflow: hidden;
   position: relative;
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 
-/* .cardContent {
-  padding: 25px 30px;
-} */
+.cardDash:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 25px 0 rgba(0, 0, 0, 0.09);
+}
+
+.cardContent {
+  display: flex;
+  flex-direction: column;
+}
 
 .cardBottom {
-  padding: 10px 30px;
+  padding: 10px 22px;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
   cursor: pointer;
+  background-color: #f8fafc;
+  border-top: 1px solid #f1f5f9;
+  margin-top: auto;
+  transition: background-color 0.2s ease;
 }
 
 .cardBottom i {
-  height: 21px;
+  height: auto;
   vertical-align: middle;
-  font-size: 18px;
-  color: #1d2044;
-  font-weight: 900;
+  font-size: 13px;
+  color: #0a2540;
+  font-weight: 700;
+  transition: transform 0.25s ease;
 }
 
 .cardBottom p {
-  color: #1b2244;
+  color: #0a2540;
   font-weight: 600;
   margin-bottom: 0px;
-  font-size: 17px;
+  font-size: 13.5px;
 }
 
-.cardBottom:hover p,
-.cardBottom:hover i {
-  color: #00000057;
+.cardDash:hover .cardBottom i {
+  transform: translateX(4px);
 }
 
-.bg1 {
-  background-color: #ff112f0f;
-}
-
-.bg2 {
-  background-color: #8fa1ff1a;
-}
-
-.bg3 {
-  background-color: #b7e9ff3d;
-}
-
-.bg4 {
-  background-color: #b7ffd03d;
+.cardBottom:hover {
+  background-color: #f1f5f9;
 }
 
 .card {
@@ -3628,16 +3639,21 @@ a.dropdown-item.li_icon.NewDropdown {
   display: none; 
 } */
 .para_dash {
-  font-size: 25px;
+  font-size: 24px;
   margin-bottom: 0px;
   font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
 }
 
 .hd_dash {
-  padding: 30px 30px 0px;
-  margin-bottom: 0px;
-  font-size: 16px;
-  font-weight: 600;
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #64748b;
+  line-height: 1.2;
+  text-transform: capitalize;
 }
 
 .dash_wrap {
@@ -5344,27 +5360,22 @@ select.form-select {
   font-weight: 600;
   margin-bottom: 5px;
 }
-
 .changePassForm label {
   font-size: 14px;
   font-weight: 600;
 }
-
 .changePassForm {
   border: 1px solid var(--borderLight);
   border-radius: 12px;
   padding: 20px;
 }
-
 .modal-header #modal-modal-title {
   margin-bottom: unset;
 }
-
 .viewDoc {
   font-size: 15px;
   color: var(--blueColor);
 }
-
 .changePassForm label {
   margin-bottom: 5px;
 }
@@ -5374,11 +5385,9 @@ select.form-select {
   .cpCardBody {
     padding: 20px 18px;
   }
-
   .cpCardHeader {
     padding: 28px 18px 22px;
   }
-
   .cpTipsList {
     grid-template-columns: 1fr;
   }
