@@ -101,7 +101,7 @@ const Uniovwersalpage = lazy(() => import("./components/Uniovwersalpage"));
 export default function App() {
   const [text, setText] = useState("");
   const [permission, setPermission] = useState("");
-  console.log("21-10-2026", "16:49");
+  console.log("24-11-2026", "18:44");
   return (
     <MyContext1.Provider value={{ text, setText }}>
       <MyContext2.Provider value={{ permission, setPermission }}>
@@ -263,6 +263,11 @@ export default function App() {
                 <Route
                   index
                   path="/supplier/supplier/warehousedetails"
+                  element={<WarehouseDetails />}
+                />
+                <Route
+                  index
+                  path="/supplier/warehousedetails"
                   element={<WarehouseDetails />}
                 />
                 <Route index path="/supplier/supplier/freight" element={<UserFreight />} />

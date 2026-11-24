@@ -8,6 +8,7 @@ import VisibilityIcon from "@mui/icons-material/Visibility";
 import CloseIcon from "@mui/icons-material/Close";
 import Swal from "sweetalert2";
 const pageSize = 10;
+
 export default function WarehouseOrder() {
   const [currentPage, setCurrentPage] = useState(1);
   const [data, setData] = useState([]);
@@ -40,9 +41,15 @@ export default function WarehouseOrder() {
   const [isModalOpenWarehouse, setIsModalOpenWarehouse] = useState(false);
   const [isModalOpen3, setIsModalOpen3] = useState(false);
   const [updatedata, setUpdatedata] = useState(false);
-  const userId = JSON.parse(localStorage.getItem("data123"))?.id;
+  const datauserId = JSON.parse(localStorage.getItem("data123")) || {};
+  const userId = datauserId?.id;
   const [show1, setShow1] = useState(false);
   const [selectedDocs, setSelectedDocs] = useState([]);
+  const [currentViewingOrder, setCurrentViewingOrder] = useState(null);
+  const [labelModalOpen, setLabelModalOpen] = useState(false);
+  const [labelData, setLabelData] = useState(null);
+  const [labelLoading, setLabelLoading] = useState(false);
+  const [selectedOrderForLabel, setSelectedOrderForLabel] = useState(null);
   const [orderDatap, setOrderDatap] = useState([]);
   const [countries, setCountries] = useState([]);
   const [supplierData, setSupplierData] = useState([]);
@@ -110,6 +117,7 @@ export default function WarehouseOrder() {
   const handleSearch = (e) => {
     setSearchQuery(e.target.value);
   };
+
   const handlechange = (e) => {
     const { name, value } = e.target;
     setData({ ...data, [name]: value });
@@ -117,10 +125,11 @@ export default function WarehouseOrder() {
   };
   const getData = async (page = 1, search = "") => {
     setLoader(true);
-
     try {
+      const currentUserId = datauserId?.id || userId;
       const payload = {
-        user_id: datauserId.id,
+        user_id: currentUserId,
+        supplier_id: currentUserId,
         page: page,
         limit: pageSize,
         search: search, // ✅ backend search
@@ -134,8 +143,18 @@ export default function WarehouseOrder() {
       setLoader(false);
 
       if (response.data.success) {
-        setData(response.data.data);
-        setTotal(response.data.total); // ✅ total count
+        // Ensure user only sees orders created by themselves if backend returns unfiltered list
+        const rawData = response.data.data || [];
+        const userOrders = rawData.filter((item) => {
+          if (!item?.supplier_id && !item?.user_id) return true;
+          return (
+            String(item?.supplier_id) === String(currentUserId) ||
+            String(item?.user_id) === String(currentUserId)
+          );
+        });
+
+        setData(userOrders);
+        setTotal(response.data.total || userOrders.length);
       } else {
         toast.error("No data found");
       }
@@ -239,7 +258,6 @@ export default function WarehouseOrder() {
       [name]: type === "file" ? files[0] : value,
     }));
   };
-  const datauserId = JSON.parse(localStorage.getItem("data123"));
   console.log("User ID from localStorage:", datauserId);
   const postDataWarehouse = async () => {
     try {
@@ -632,20 +650,15 @@ export default function WarehouseOrder() {
     setAddProductPictures([]);
     setProductModalOpen(true);
   };
-  const handleProductview = async (item) => {
-    console.log(item);
+  const handleProductview = (item) => {
+    console.log("Opening Warehouse Details:", item);
+    setCurrentViewingOrder(item);
     try {
-      const response = await axios.get(
-        `${process.env.REACT_APP_BASE_URL}getSupplierWarehouseProducts?supplier_warehouse_id=${item.id}`,
-      );
-      if (response.data.success) {
-        console.log(response.data.data);
-        setSelectedDocs(response.data.data);
-        setModalproduct(true);
-      }
-    } catch (error) {
-      console.log(error);
+      sessionStorage.setItem("current_warehouse_order", JSON.stringify(item));
+    } catch (e) {
+      console.error(e);
     }
+    navigate("/supplier/warehousedetails", { state: { data: item } });
   };
   const setModalproduct33 = () => {
     setModalproduct(false);
@@ -728,6 +741,726 @@ export default function WarehouseOrder() {
       }
     }
   };
+  const handleBarcodeGenerate = (item) => {
+    const isGenerated =
+      String(item?.barcode_status || "").toLowerCase().trim() === "generated";
+    const defaultBoxes =
+      Number(
+        item?.total_boxes ||
+        item?.total_packages ||
+        item?.cartons ||
+        item?.packages ||
+        0
+      ) || 1;
+    const defaultWeight =
+      Number(item?.weight_kg || item?.total_weight || item?.weight || 0) || "";
+    const defaultCbm =
+      Number(item?.cbm || item?.total_cbm || item?.CBM || 0) || "";
+    const orderNumber =
+      item?.warehouse_number ||
+      item?.customer_name ||
+      `#${item?.id || item?.supplier_warehouse_order_id || ""}`;
+
+    Swal.fire({
+      title: isGenerated ? "Regenerate Barcodes" : "Generate Barcodes",
+      html: `
+        <div style="text-align: left; font-size: 14px;">
+          <p style="margin-bottom: 12px;">Consignment: <strong>${orderNumber}</strong></p>
+          <div style="margin-bottom: 10px;">
+            <label style="font-weight: 600; display: block; margin-bottom: 4px;">
+              Total Boxes / Cartons <span style="color: red;">*</span>
+            </label>
+            <input
+              id="swal-barcode-boxes"
+              type="number"
+              min="1"
+              class="form-control"
+              value="${defaultBoxes}"
+              placeholder="Total Boxes"
+            />
+          </div>
+          <div style="margin-bottom: 10px;">
+            <label style="font-weight: 600; display: block; margin-bottom: 4px;">
+              Total Weight (kg) <span style="font-weight: normal; color: #6c757d;">(Optional)</span>
+            </label>
+            <input
+              id="swal-barcode-weight"
+              type="number"
+              step="0.01"
+              class="form-control"
+              value="${defaultWeight}"
+              placeholder="Total Weight in kg"
+            />
+          </div>
+          <div style="margin-bottom: 10px;">
+            <label style="font-weight: 600; display: block; margin-bottom: 4px;">
+              CBM <span style="font-weight: normal; color: #6c757d;">(Optional)</span>
+            </label>
+            <input
+              id="swal-barcode-cbm"
+              type="number"
+              step="0.001"
+              class="form-control"
+              value="${defaultCbm}"
+              placeholder="Total Volume in CBM"
+            />
+          </div>
+          ${isGenerated
+          ? `<div class="alert alert-warning py-1 px-2 mb-0" style="font-size: 12px;">
+                  ⚠️ Existing barcodes will be regenerated and overwritten (overwrite: true).
+                </div>`
+          : ""
+        }
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonColor: isGenerated ? "#198754" : "#0d6efd",
+      cancelButtonColor: "#6c757d",
+      confirmButtonText: isGenerated ? "Yes, Regenerate" : "Generate Barcodes",
+      cancelButtonText: "Cancel",
+      showLoaderOnConfirm: true,
+      preConfirm: async () => {
+        const boxesInput = document.getElementById("swal-barcode-boxes")?.value;
+        const totalBoxes = Number(boxesInput);
+        if (!boxesInput || isNaN(totalBoxes) || totalBoxes <= 0) {
+          Swal.showValidationMessage(
+            "Please enter a valid number of total boxes (minimum 1)"
+          );
+          return false;
+        }
+
+        const weightInput = document.getElementById("swal-barcode-weight")?.value;
+        const cbmInput = document.getElementById("swal-barcode-cbm")?.value;
+
+        const payload = {
+          supplier_warehouse_order_id: Number(
+            item?.id || item?.supplier_warehouse_order_id
+          ),
+          total_boxes: totalBoxes,
+          overwrite: isGenerated ? true : false,
+        };
+
+        if (weightInput && !isNaN(Number(weightInput)) && Number(weightInput) > 0) {
+          payload.weight_kg = Number(weightInput);
+        }
+        if (cbmInput && !isNaN(Number(cbmInput)) && Number(cbmInput) > 0) {
+          payload.cbm = Number(cbmInput);
+        }
+
+        try {
+          const baseUrl =
+            process.env.REACT_APP_BASE_URL || "http://localhost:8080/api/";
+          const cleanBaseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+          const apiUrl = `${cleanBaseUrl}warehouse/barcodes/generate`;
+
+          const response = await axios.post(apiUrl, payload, {
+            headers: {
+              "Content-Type": "application/json",
+            },
+          });
+
+          if (response.data && response.data.success !== false) {
+            return response.data;
+          } else {
+            Swal.showValidationMessage(
+              response.data?.message || "Failed to generate barcodes"
+            );
+            return false;
+          }
+        } catch (error) {
+          console.error("Barcode generation error:", error);
+          const errMessage =
+            error.response?.data?.message ||
+            error.message ||
+            "Failed to generate barcodes";
+          Swal.showValidationMessage(errMessage);
+          return false;
+        }
+      },
+      allowOutsideClick: () => !Swal.isLoading(),
+    }).then((result) => {
+      if (result.isConfirmed && result.value) {
+        toast.success(
+          result.value?.message ||
+          (isGenerated
+            ? "Barcodes regenerated successfully"
+            : "Barcodes generated successfully")
+        );
+        Swal.fire({
+          title: "Success!",
+          text:
+            result.value?.message ||
+            (isGenerated
+              ? "Barcodes regenerated successfully."
+              : "Barcodes generated successfully."),
+          icon: "success",
+          timer: 2000,
+          showConfirmButton: false,
+        });
+        getData(currentPage, debouncedSearch);
+      }
+    });
+  };
+
+  const getBarcodeImgUrl = (path) => {
+    if (!path) return "";
+    if (path.startsWith("http://") || path.startsWith("https://")) return path;
+    const baseUrl =
+      process.env.REACT_APP_BASE_URL ||
+      "https://mobappssolutiondevelopment.com/api/";
+    try {
+      const origin = new URL(baseUrl).origin;
+      return `${origin}${path.startsWith("/") ? path : `/${path}`}`;
+    } catch (e) {
+      return `https://mobappssolutiondevelopment.com${path.startsWith("/") ? path : `/${path}`
+        }`;
+    }
+  };
+
+  const fallbackCopyText = (text) => {
+    try {
+      const textArea = document.createElement("textarea");
+      textArea.value = text;
+      textArea.style.position = "fixed";
+      textArea.style.top = "0";
+      textArea.style.left = "0";
+      textArea.style.width = "2em";
+      textArea.style.height = "2em";
+      textArea.style.padding = "0";
+      textArea.style.border = "none";
+      textArea.style.outline = "none";
+      textArea.style.boxShadow = "none";
+      textArea.style.background = "transparent";
+      textArea.style.opacity = "0";
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      const successful = document.execCommand("copy");
+      document.body.removeChild(textArea);
+      if (successful) {
+        toast.success("Barcode copied to clipboard!");
+      } else {
+        toast.info(`Barcode: ${text}`);
+      }
+    } catch (err) {
+      console.error("Fallback copy failed:", err);
+      toast.info(`Barcode: ${text}`);
+    }
+  };
+
+  const handleCopyBarcode = (text) => {
+    if (!text) return;
+    if (
+      typeof navigator !== "undefined" &&
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === "function"
+    ) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => {
+          toast.success("Barcode copied to clipboard!");
+        })
+        .catch(() => {
+          fallbackCopyText(text);
+        });
+    } else {
+      fallbackCopyText(text);
+    }
+  };
+
+  const handleViewLabels = async (item) => {
+    setSelectedOrderForLabel(item);
+    const candidateRefs = [
+      item?.id,
+      item?.warehouse_number,
+      item?.warehouse_order_id,
+      item?.order_id,
+      item?.supplier_warehouse_order_id,
+    ].filter(Boolean);
+
+    if (candidateRefs.length === 0) {
+      toast.error("Order ID / Reference not found");
+      return;
+    }
+
+    setLabelLoading(true);
+    try {
+      const baseUrl =
+        process.env.REACT_APP_BASE_URL ||
+        "https://mobappssolutiondevelopment.com/api/";
+      const cleanBaseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+
+      let successResponse = null;
+      let lastErrMsg = "No generated labels found for this order";
+
+      for (const ref of candidateRefs) {
+        try {
+          const apiUrl = `${cleanBaseUrl}warehouse/barcodes/reprint?reference=${encodeURIComponent(ref)}`;
+          const response = await axios.get(apiUrl);
+          if (response.data && response.data.success) {
+            successResponse = response.data;
+            break;
+          }
+        } catch (err) {
+          lastErrMsg = err.response?.data?.message || err.message || lastErrMsg;
+        }
+      }
+
+      if (successResponse) {
+        setLabelData(successResponse);
+        setLabelModalOpen(true);
+      } else {
+        toast.error(lastErrMsg);
+      }
+    } catch (error) {
+      console.error("Error fetching barcode labels:", error);
+      toast.error(error.message || "Failed to retrieve barcode labels");
+    } finally {
+      setLabelLoading(false);
+    }
+  };
+
+  const handlePrintLabels = (format = "standard") => {
+    const is4x6 = format === "4x6";
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      toast.error("Pop-up blocked. Please allow pop-ups to print labels.");
+      return;
+    }
+
+    const boxes = labelData?.boxes || [];
+    const boxesHtml = boxes
+      .map(
+        (box) => `
+        <div class="print-label-card">
+          <div class="card-header">
+            <div>
+              <div class="brand-title">ASIA DIRECT LOGISTICS</div>
+              <div class="brand-subtitle">Warehouse Tracking Label</div>
+            </div>
+            <div class="box-badge">BOX ${box.box_number} OF ${box.total_boxes || labelData?.total_boxes || boxes.length}</div>
+          </div>
+          <div class="barcode-wrap">
+            ${box.barcode_image_url
+            ? `<img src="${getBarcodeImgUrl(box.barcode_image_url)}" class="barcode-img" alt="${box.barcode_string}" />`
+            : ""
+          }
+            <div class="barcode-str-pill">${box.barcode_string}</div>
+          </div>
+          <div class="info-table">
+            <div class="info-row">
+              <span class="info-label">Order Number:</span>
+              <span class="info-val">${box.order_number || labelData?.order_number || labelData?.warehouse_reference || "-"}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Warehouse Ref:</span>
+              <span class="info-val">${labelData?.warehouse_reference || box.warehouse_reference || box.order_number || "-"}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Origin Store:</span>
+              <span class="info-val">${box.origin_name || labelData?.origin_warehouse || "Origin"}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Destination:</span>
+              <span class="info-val dest-val">${box.destination_name || labelData?.destination_warehouse || "-"}</span>
+            </div>
+          </div>
+          <div class="qr-box">
+            ${box.qr_code_data ||
+          `QR: REF:${labelData?.warehouse_reference || box.order_number}|ORD:${box.order_number || labelData?.order_number}|BOX:${box.box_number}/${box.total_boxes || labelData?.total_boxes || boxes.length}|ORG:${box.origin_name || labelData?.origin_warehouse}|DST:${box.destination_name || labelData?.destination_warehouse}|WT:${box.weight_kg || 0}KG`
+          }
+          </div>
+        </div>
+      `
+      )
+      .join("");
+
+    const pageCss = is4x6
+      ? `
+        @page { size: 4in 6in; margin: 0.1in; }
+        body { margin: 0; background: #fff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        .print-container { width: 100%; display: flex; flex-direction: column; align-items: center; }
+        .print-label-card {
+          width: 3.75in;
+          min-height: 5.6in;
+          page-break-after: always;
+          page-break-inside: avoid;
+          border: 2px solid #0f172a;
+          border-radius: 12px;
+          padding: 14px;
+          box-sizing: border-box;
+          margin-bottom: 20px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+      `
+      : `
+        @page { size: auto; margin: 15mm; }
+        body { margin: 0; background: #fff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        .print-container {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 20px;
+          width: 100%;
+        }
+        .print-label-card {
+          border: 2px solid #0f172a;
+          border-radius: 12px;
+          padding: 16px;
+          box-sizing: border-box;
+          page-break-inside: avoid;
+          background: #fff;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+      `;
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Box Labels - ${labelData?.warehouse_reference || labelData?.order_number || "Consignment"}</title>
+          <style>
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            ${pageCss}
+            .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+            .brand-title { font-size: 14px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: 0.5px; }
+            .brand-subtitle { font-size: 11px; color: #64748b; margin-top: 2px; }
+            .box-badge { background: #0f172a; color: #fff; font-size: 11px; font-weight: 700; border-radius: 4px; padding: 4px 8px; text-transform: uppercase; }
+            .barcode-wrap { text-align: center; margin: 10px 0; }
+            .barcode-img { width: 100%; max-height: 70px; object-fit: contain; }
+            .barcode-str-pill { display: inline-block; background: #f1f5f9; color: #0f172a; font-family: monospace; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 4px; margin-top: 6px; }
+            .info-table { border-top: 1px solid #e2e8f0; padding-top: 8px; margin-top: 8px; }
+            .info-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid #f8fafc; font-size: 12px; }
+            .info-label { color: #64748b; font-weight: 500; }
+            .info-val { color: #0f172a; font-weight: 700; }
+            .dest-val { color: #2563eb; }
+            .qr-box { margin-top: 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 6px 8px; font-size: 9.5px; font-family: monospace; color: #64748b; word-break: break-all; line-height: 1.3; }
+          </style>
+        </head>
+        <body>
+          <div class="print-container">
+            ${boxesHtml}
+          </div>
+          <script>
+            window.onload = function() {
+              window.print();
+              setTimeout(() => { window.close(); }, 600);
+            };
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  const handleDeleteWarehouseOrder = (item) => {
+    const orderId = item?.id || item?.supplier_warehouse_order_id;
+    const orderNumber = item?.warehouse_number || `#${orderId}`;
+
+    Swal.fire({
+      title: "Are you sure?",
+      text: `Do you want to delete warehouse order ${orderNumber}? All related package boxes, products, images, and documents will be permanently deleted.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#6c757d",
+      confirmButtonText: "Yes, delete it!",
+      cancelButtonText: "Cancel",
+    }).then((result) => {
+      if (result.isConfirmed) {
+        executeDeleteWarehouseOrder(item, false);
+      }
+    });
+  };
+
+  const executeDeleteWarehouseOrder = async (item, force = false) => {
+    try {
+      const baseUrl =
+        process.env.REACT_APP_BASE_URL || "http://localhost:8080/api/";
+      const cleanBaseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+      const apiUrl = `${cleanBaseUrl}warehouse/deleteSupplierWarehouseOrder`;
+
+      const orderNumber =
+        item?.warehouse_number ||
+        `#${item?.id || item?.supplier_warehouse_order_id || ""}`;
+
+      // Build payload based on id or supplier_warehouse_order_id
+      const payload = {};
+      if (item?.id) {
+        payload.id = item.id;
+        payload.supplier_warehouse_order_id =
+          item?.supplier_warehouse_order_id || item.id;
+      } else {
+        payload.supplier_warehouse_order_id =
+          item?.supplier_warehouse_order_id ||
+          item?.warehouse_order_id ||
+          item?.order_id;
+      }
+
+      // Barcode status logic:
+      // if barcode_status: "generated" -> "force": true
+      // if barcode_status: "not_generated" -> "force": false
+      const isBarcodeGenerated =
+        String(item?.barcode_status || "").toLowerCase().trim() === "generated";
+
+      payload.force =
+        force === true ? true : isBarcodeGenerated ? true : false;
+
+      const response = await axios.post(apiUrl, payload);
+
+      if (response.data && response.data.success) {
+        toast.success(response.data.message || "Order deleted successfully");
+        Swal.fire({
+          title: "Deleted!",
+          text: response.data.message || "Order deleted successfully.",
+          icon: "success",
+          timer: 2000,
+          showConfirmButton: false,
+        });
+
+        // Determine correct page if the last item on the page was deleted
+        const targetPage =
+          data.length === 1 && currentPage > 1 ? currentPage - 1 : currentPage;
+        setCurrentPage(targetPage);
+        getData(targetPage, debouncedSearch);
+      } else {
+        handleDeleteOrderError(
+          response.data?.message || "Failed to delete order",
+          item,
+          orderNumber,
+          payload.force
+        );
+      }
+    } catch (error) {
+      console.error("Error deleting warehouse order:", error);
+      const statusCode = error.response?.status;
+      const errorMessage =
+        error.response?.data?.message ||
+        error.message ||
+        "Something went wrong while deleting the order.";
+
+      const isBarcodeGenerated =
+        String(item?.barcode_status || "").toLowerCase().trim() === "generated";
+      const currentForce =
+        force === true ? true : isBarcodeGenerated ? true : false;
+
+      handleDeleteOrderError(
+        errorMessage,
+        item,
+        item?.warehouse_number ||
+        `#${item?.id || item?.supplier_warehouse_order_id || ""}`,
+        currentForce,
+        statusCode
+      );
+    }
+  };
+
+  const handleDeleteOrderError = (
+    message,
+    item,
+    orderNumber,
+    alreadyForced = false,
+    statusCode = null
+  ) => {
+    const msgLower = (message || "").toLowerCase();
+    const isScanProtected =
+      statusCode === 400 ||
+      msgLower.includes("scanned") ||
+      msgLower.includes("processed") ||
+      msgLower.includes("cannot delete order");
+
+    // If order has scanned/processed packages and wasn't already force-deleted, prompt for force delete
+    if (isScanProtected && !alreadyForced) {
+      Swal.fire({
+        title: "Order Already Scanned / Processed!",
+        html: `
+          <div style="text-align: left; font-size: 14px;">
+            <p style="color: #dc3545; font-weight: 600; margin-bottom: 10px;">${message}</p>
+            <p style="margin-bottom: 10px;">
+              Some packages of this order have already been scanned or processed at the warehouse.
+            </p>
+            <p style="margin-bottom: 0;">
+              Do you want to <strong>FORCE DELETE</strong> this order anyway? This will permanently delete the order along with all scanned packages, barcodes, products, and documents.
+            </p>
+          </div>
+        `,
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#d33",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Yes, Force Delete!",
+        cancelButtonText: "Cancel",
+      }).then((result) => {
+        if (result.isConfirmed) {
+          executeDeleteWarehouseOrder(item, true);
+        }
+      });
+    } else {
+      toast.error(message);
+      Swal.fire({
+        title: "Delete Failed",
+        text: message,
+        icon: "error",
+      });
+    }
+  };
+
+  const handleDeleteProduct = (doc) => {
+    const productId = doc?.id || doc?.product_id;
+    const desc = doc?.product_description || `Product #${productId}`;
+
+    Swal.fire({
+      title: "Delete Product?",
+      text: `Are you sure you want to delete "${desc}"?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#6c757d",
+      confirmButtonText: "Yes, delete it!",
+      cancelButtonText: "Cancel",
+    }).then((result) => {
+      if (result.isConfirmed) {
+        executeDeleteProduct(productId, false, desc, doc);
+      }
+    });
+  };
+
+  const executeDeleteProduct = async (
+    productId,
+    force = false,
+    desc = "",
+    doc = null
+  ) => {
+    try {
+      const baseUrl =
+        process.env.REACT_APP_BASE_URL || "http://localhost:8080/api/";
+      const cleanBaseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+      const apiUrl = `${cleanBaseUrl}warehouse/orders/products/delete`;
+
+      const payload = {
+        id: productId,
+        product_id: productId,
+        force: force,
+      };
+
+      const response = await axios.post(apiUrl, payload);
+
+      if (response.data && response.data.success) {
+        toast.success(response.data.message || "Product deleted successfully");
+        Swal.fire({
+          title: "Deleted!",
+          text: response.data.message || "Product deleted successfully.",
+          icon: "success",
+          timer: 2000,
+          showConfirmButton: false,
+        });
+
+        // Optimistically filter out from current modal's list
+        setSelectedDocs((prev) =>
+          prev.filter((p) => (p.id || p.product_id) !== productId)
+        );
+
+        // Re-fetch products for the current warehouse order if available
+        const warehouseOrderId =
+          doc?.supplier_warehouse_id ||
+          doc?.warehouse_id ||
+          currentViewingOrder?.id;
+        if (warehouseOrderId) {
+          try {
+            const res = await axios.get(
+              `${cleanBaseUrl}getSupplierWarehouseProducts?supplier_warehouse_id=${warehouseOrderId}`
+            );
+            if (res.data && res.data.success) {
+              setSelectedDocs(res.data.data);
+            }
+          } catch (e) {
+            console.error("Error refreshing product list:", e);
+          }
+        }
+
+        // Also refresh the main orders list
+        getData(currentPage, debouncedSearch);
+      } else {
+        handleDeleteProductError(
+          response.data?.message || "Failed to delete product",
+          productId,
+          desc,
+          doc,
+          force
+        );
+      }
+    } catch (error) {
+      console.error("Error deleting product:", error);
+      const statusCode = error.response?.status;
+      const errorMessage =
+        error.response?.data?.message ||
+        error.message ||
+        "Something went wrong while deleting the product.";
+
+      handleDeleteProductError(
+        errorMessage,
+        productId,
+        desc,
+        doc,
+        force,
+        statusCode
+      );
+    }
+  };
+
+  const handleDeleteProductError = (
+    message,
+    productId,
+    desc,
+    doc,
+    alreadyForced = false,
+    statusCode = null
+  ) => {
+    const msgLower = (message || "").toLowerCase();
+    const isScanProtected =
+      statusCode === 400 ||
+      msgLower.includes("scanned") ||
+      msgLower.includes("processed") ||
+      msgLower.includes("cannot delete");
+
+    if (isScanProtected && !alreadyForced) {
+      Swal.fire({
+        title: "Product Already Scanned / Processed!",
+        html: `
+          <div style="text-align: left; font-size: 14px;">
+            <p style="color: #dc3545; font-weight: 600; margin-bottom: 10px;">${message}</p>
+            <p style="margin-bottom: 10px;">
+              Packages for this product have already been scanned or processed at the warehouse.
+            </p>
+            <p style="margin-bottom: 0;">
+              Do you want to <strong>FORCE DELETE</strong> this product anyway?
+            </p>
+          </div>
+        `,
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#d33",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Yes, Force Delete!",
+        cancelButtonText: "Cancel",
+      }).then((result) => {
+        if (result.isConfirmed) {
+          executeDeleteProduct(productId, true, desc, doc);
+        }
+      });
+    } else {
+      toast.error(message);
+      Swal.fire({
+        title: "Delete Failed",
+        text: message,
+        icon: "error",
+      });
+    }
+  };
+
   const editmodalopen1 = (item) => {
     console.log(item);
     setWarehouseOrerID(item.id);
@@ -874,8 +1607,8 @@ export default function WarehouseOrder() {
           <p class="loader-text">Updating... This may take some time</p>
         </div>
       ) : (
-        <div className="wpWrapper">
-          <div className="container-fluid">
+        <div className="wpWrapper" style={{ overflowX: "hidden" }}>
+          <div className="container-fluid" style={{ maxWidth: "100%", overflowX: "hidden" }}>
             <div className="row manageFreight">
               <div className="col-md-12">
                 <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
@@ -923,6 +1656,53 @@ export default function WarehouseOrder() {
                           {data &&
                             data.length > 0 &&
                             data.map((item) => {
+                              // Determine Warehouse Name
+                              const whName =
+                                item.warehouse_name ||
+                                item.warehouse ||
+                                (supplierData &&
+                                  supplierData.find(
+                                    (w) =>
+                                      String(w?.id) ===
+                                      String(item?.warehouse_id)
+                                  )?.warehouse_name) ||
+                                "";
+
+                              // Determine Warehouse Order Number
+                              const whOrderNo =
+                                item.order_number ||
+                                "";
+
+                              // Format: Warehouse Name (Warehouse order number)
+                              const topTitle =
+                                whName && whOrderNo
+                                  ? `${whName} (${whOrderNo})`
+                                  : whName
+                                    ? whName
+                                    : whOrderNo
+                                      ? `Warehouse (${whOrderNo})`
+                                      : "Warehouse Order";
+
+                              // Customer Name
+                              const custName = String(
+                                item.customer_name ||
+                                item.client_name ||
+                                ""
+                              ).trim();
+
+                              // Description of Goods
+                              const goodsDesc = String(
+                                item.goods_description ||
+                                item.product_description ||
+                                ""
+                              ).trim();
+
+                              // Format: customer name / Description of Goods
+                              const underneathText =
+                                custName && goodsDesc
+                                  ? `${custName} / ${goodsDesc}`
+                                  : custName || goodsDesc || "-";
+
                               return (
                                 <>
                                   <tr key={item.id}>
@@ -934,15 +1714,16 @@ export default function WarehouseOrder() {
                                               className="client_nm"
                                               style={{ fontSize: "18px" }}
                                             >
-                                              {item.customer_name} ({item.warehouse_number})
-                                              {/* {item.order_id} */}
+                                              {topTitle}
                                             </p>
-                                            <p
-                                              className="fright_no mx-2"
-                                              style={{ fontSize: "14px" }}
-                                            >
-                                              {item.batch_number}
-                                            </p>
+                                            {item.batch_number && (
+                                              <p
+                                                className="fright_no mx-2"
+                                                style={{ fontSize: "14px" }}
+                                              >
+                                                {item.batch_number}
+                                              </p>
+                                            )}
                                           </div>
                                           <div className="">
                                             <p className="port_date">
@@ -958,12 +1739,13 @@ export default function WarehouseOrder() {
                                               <p
                                                 className="origin"
                                                 style={{ fontSize: "13px" }}
+                                                title={underneathText}
                                               >
-                                                {item.goods_description}
+                                                {underneathText}
                                               </p>
                                             </div>
                                           </div>
-                                          <div className="col-lg-5 col-md-12 col-12">
+                                          <div className="col-lg-3 col-md-12 col-12">
                                             <div className="d-flex align-items-center justify-content-center">
                                               <p className="origin">
                                                 {item.collection_from_name}
@@ -976,8 +1758,8 @@ export default function WarehouseOrder() {
                                               </p>
                                             </div>
                                           </div>
-                                          <div className="col-lg-2 col-md-6 col-6">
-                                            <div className="origin">
+                                          <div className="col-lg-4 col-md-6 col-12">
+                                            <div className="d-flex gap-2 align-items-center flex-wrap">
                                               <button
                                                 className="tableBorderBtn"
                                                 variant="contained"
@@ -987,9 +1769,60 @@ export default function WarehouseOrder() {
                                               >
                                                 Add Product
                                               </button>
+                                              {String(item?.barcode_status || "").toLowerCase().trim() === "generated" ? (
+                                                <>
+                                                  <button
+                                                    className="tableBorderBtn"
+                                                    style={{
+                                                      borderColor: "#198754",
+                                                      color: "#198754",
+                                                      whiteSpace: "nowrap",
+                                                    }}
+                                                    title="View / Print Barcode Labels"
+                                                    onClick={() =>
+                                                      handleViewLabels(item)
+                                                    }
+                                                    disabled={
+                                                      labelLoading &&
+                                                      selectedOrderForLabel?.id === item?.id
+                                                    }
+                                                  >
+                                                    <i className="fa fa-tag me-1"></i> Label
+                                                  </button>
+                                                  <button
+                                                    className="tableBorderBtn"
+                                                    style={{
+                                                      borderColor: "#198754",
+                                                      color: "#198754",
+                                                      whiteSpace: "nowrap",
+                                                    }}
+                                                    title="Regenerate Barcodes"
+                                                    onClick={() =>
+                                                      handleBarcodeGenerate(item)
+                                                    }
+                                                  >
+                                                    <i className="fa fa-barcode me-1"></i> Regenerate
+                                                  </button>
+                                                </>
+                                              ) : (
+                                                <button
+                                                  className="tableBorderBtn"
+                                                  style={{
+                                                    borderColor: "#0d6efd",
+                                                    color: "#0d6efd",
+                                                    whiteSpace: "nowrap",
+                                                  }}
+                                                  title="Generate Barcodes"
+                                                  onClick={() =>
+                                                    handleBarcodeGenerate(item)
+                                                  }
+                                                >
+                                                  <i className="fa fa-barcode me-1"></i> Generate Barcode
+                                                </button>
+                                              )}
                                             </div>
                                           </div>
-                                          <div className="col-lg-2 col-md-6 col-6 d-flex justify-content-end gap-2 tableIcon">
+                                          <div className="col-lg-2 col-md-6 col-12 d-flex justify-content-end gap-2 tableIcon">
                                             <div className="origin">
                                               {/* <VisibilityIcon
                                                 onClick={() => {
@@ -998,8 +1831,10 @@ export default function WarehouseOrder() {
                                                 style={{ cursor: "pointer" }}
                                               /> */}
                                               <i
-                                                class="fa fa-eye"
+                                                className="fa fa-eye"
                                                 aria-hidden="true"
+                                                title="Warehouse View"
+                                                style={{ cursor: "pointer" }}
                                                 onClick={() => {
                                                   handleProductview(item);
                                                 }}
@@ -1010,8 +1845,22 @@ export default function WarehouseOrder() {
                                               <div>
                                                 <i
                                                   className="fa fa-pencil-square-o edit_icon"
+                                                  title="Edit Order"
                                                   onClick={() =>
                                                     editmodalopen1(item)
+                                                  }
+                                                ></i>
+                                              </div>
+                                            </div>
+
+                                            <div className="origin">
+                                              <div>
+                                                <i
+                                                  className="fa fa-trash text-danger"
+                                                  title="Delete Order"
+                                                  style={{ cursor: "pointer" }}
+                                                  onClick={() =>
+                                                    handleDeleteWarehouseOrder(item)
                                                   }
                                                 ></i>
                                               </div>
@@ -1093,6 +1942,593 @@ export default function WarehouseOrder() {
                       </div>
                       <ToastContainer />
                       <Modal
+                        open={labelModalOpen}
+                        onClose={() => setLabelModalOpen(false)}
+                        aria-labelledby="modal-labels-title"
+                      >
+                        <Box
+                          sx={{
+                            position: "absolute",
+                            top: "50%",
+                            left: "50%",
+                            transform: "translate(-50%, -50%)",
+                            width: {
+                              xs: "96%",
+                              sm: "94%",
+                              md: "92%",
+                              lg: "88%",
+                              xl: "82%",
+                            },
+                            maxWidth: "1350px",
+                            maxHeight: "92vh",
+                            display: "flex",
+                            flexDirection: "column",
+                            bgcolor: "#ffffff",
+                            borderRadius: "14px",
+                            boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.4)",
+                            overflow: "hidden",
+                            p: 0,
+                            border: "none",
+                            outline: "none",
+                          }}
+                        >
+                          {/* Modal Header Bar */}
+                          <div
+                            style={{
+                              background: "#0f172a",
+                              padding: "16px 24px",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              flexWrap: "wrap",
+                              gap: "12px",
+                              borderTopLeftRadius: "14px",
+                              borderTopRightRadius: "14px",
+                            }}
+                          >
+                            <div className="d-flex align-items-center gap-3">
+                              <div
+                                style={{
+                                  width: "42px",
+                                  height: "42px",
+                                  borderRadius: "8px",
+                                  background: "#10b981",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <i
+                                  className="fa fa-check text-white"
+                                  style={{ fontSize: "20px" }}
+                                ></i>
+                              </div>
+                              <div>
+                                <h5
+                                  id="modal-labels-title"
+                                  style={{
+                                    color: "#ffffff",
+                                    fontWeight: 700,
+                                    fontSize: "17px",
+                                    lineHeight: 1.2,
+                                    margin: 0,
+                                  }}
+                                >
+                                  Box Barcode Labels (
+                                  {labelData?.total_boxes ||
+                                    labelData?.boxes?.length ||
+                                    0}{" "}
+                                  Boxes)
+                                </h5>
+                                <div
+                                  style={{
+                                    color: "#94a3b8",
+                                    fontSize: "13px",
+                                    marginTop: "3px",
+                                  }}
+                                >
+                                  Order:{" "}
+                                  {labelData?.order_number ||
+                                    labelData?.warehouse_reference ||
+                                    selectedOrderForLabel?.warehouse_number ||
+                                    ""}{" "}
+                                  | Ref:{" "}
+                                  {labelData?.warehouse_reference ||
+                                    labelData?.order_number ||
+                                    selectedOrderForLabel?.warehouse_number ||
+                                    ""}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="d-flex align-items-center gap-2">
+                              <button
+                                type="button"
+                                className="btn btn-sm d-flex align-items-center gap-1"
+                                onClick={() => handlePrintLabels("4x6")}
+                                style={{
+                                  background: "#ffffff",
+                                  color: "#2563eb",
+                                  border: "none",
+                                  borderRadius: "6px",
+                                  fontWeight: "600",
+                                  fontSize: "12.5px",
+                                  padding: "7px 14px",
+                                }}
+                              >
+                                <i className="fa fa-arrow-down me-1"></i> 4x6
+                                PDF
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm d-flex align-items-center gap-1"
+                                onClick={() => handlePrintLabels("zpl")}
+                                style={{
+                                  background: "rgba(255, 255, 255, 0.08)",
+                                  border: "1px solid rgba(255, 255, 255, 0.2)",
+                                  color: "#ffffff",
+                                  borderRadius: "6px",
+                                  fontWeight: "500",
+                                  fontSize: "12.5px",
+                                  padding: "7px 14px",
+                                }}
+                              >
+                                <i className="fa fa-download me-1"></i> ZPL
+                                (Printable PDF)
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm d-flex align-items-center gap-1"
+                                onClick={() => handlePrintLabels("standard")}
+                                style={{
+                                  background: "rgba(255, 255, 255, 0.08)",
+                                  border: "1px solid rgba(255, 255, 255, 0.2)",
+                                  color: "#ffffff",
+                                  borderRadius: "6px",
+                                  fontWeight: "500",
+                                  fontSize: "12.5px",
+                                  padding: "7px 16px",
+                                }}
+                              >
+                                <i className="fa fa-print me-1"></i> Print All
+                                Labels
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLabelModalOpen(false)}
+                                style={{
+                                  width: "34px",
+                                  height: "34px",
+                                  borderRadius: "50%",
+                                  background: "rgba(255, 255, 255, 0.15)",
+                                  border: "none",
+                                  color: "#ffffff",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  cursor: "pointer",
+                                }}
+                                title="Close"
+                              >
+                                <i
+                                  className="fa fa-times"
+                                  style={{ fontSize: "14px" }}
+                                ></i>
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Modal Body / Label Cards Grid */}
+                          <div
+                            style={{
+                              flex: 1,
+                              overflowY: "auto",
+                              padding: "24px",
+                              background: "#f8fafc",
+                            }}
+                          >
+                            <div
+                              id="printable-barcode-labels"
+                              className="row g-4"
+                            >
+                              {labelData?.boxes &&
+                                labelData.boxes.length > 0 ? (
+                                labelData.boxes.map((box, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="col-lg-4 col-md-6 col-12"
+                                  >
+                                    <div
+                                      className="label-card bg-white"
+                                      style={{
+                                        border: "2px solid #0f172a",
+                                        borderRadius: "14px",
+                                        padding: "16px 18px",
+                                        height: "100%",
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        justifyContent: "space-between",
+                                        boxShadow:
+                                          "0 1px 3px rgba(0, 0, 0, 0.05)",
+                                      }}
+                                    >
+                                      <div>
+                                        {/* Card Header */}
+                                        <div
+                                          style={{
+                                            display: "flex",
+                                            justifyContent: "space-between",
+                                            alignItems: "flex-start",
+                                            marginBottom: "8px",
+                                          }}
+                                        >
+                                          <div>
+                                            <div
+                                              style={{
+                                                fontSize: "13.5px",
+                                                fontWeight: 800,
+                                                color: "#1e3a8a",
+                                                textTransform: "uppercase",
+                                                letterSpacing: "0.5px",
+                                                lineHeight: 1.2,
+                                              }}
+                                            >
+                                              ASIA DIRECT LOGISTICS
+                                            </div>
+                                            <div
+                                              style={{
+                                                fontSize: "11px",
+                                                color: "#64748b",
+                                                marginTop: "2px",
+                                              }}
+                                            >
+                                              Warehouse Tracking Label
+                                            </div>
+                                          </div>
+                                          <div
+                                            style={{
+                                              background: "#0f172a",
+                                              color: "#ffffff",
+                                              fontSize: "11px",
+                                              fontWeight: 700,
+                                              borderRadius: "4px",
+                                              padding: "4px 8px",
+                                              textTransform: "uppercase",
+                                              letterSpacing: "0.5px",
+                                              whiteSpace: "nowrap",
+                                            }}
+                                          >
+                                            BOX {box.box_number} OF{" "}
+                                            {box.total_boxes ||
+                                              labelData?.total_boxes ||
+                                              labelData?.boxes?.length ||
+                                              1}
+                                          </div>
+                                        </div>
+
+                                        {/* Barcode Section */}
+                                        <div
+                                          style={{
+                                            textAlign: "center",
+                                            margin: "12px 0 6px 0",
+                                          }}
+                                        >
+                                          {box.barcode_image_url ? (
+                                            <img
+                                              src={getBarcodeImgUrl(
+                                                box.barcode_image_url
+                                              )}
+                                              alt={box.barcode_string}
+                                              style={{
+                                                width: "100%",
+                                                maxHeight: "65px",
+                                                objectFit: "contain",
+                                                display: "block",
+                                                margin: "0 auto",
+                                              }}
+                                            />
+                                          ) : (
+                                            <div
+                                              className="text-muted fst-italic py-3"
+                                              style={{ fontSize: "12px" }}
+                                            >
+                                              Barcode image unavailable
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        {/* Barcode String Pill + Copy Icon */}
+                                        <div
+                                          style={{
+                                            textAlign: "center",
+                                            marginBottom: "12px",
+                                          }}
+                                        >
+                                          <div
+                                            style={{
+                                              display: "inline-flex",
+                                              alignItems: "center",
+                                              gap: "8px",
+                                              background: "#f1f5f9",
+                                              borderRadius: "4px",
+                                              padding: "3px 10px",
+                                              fontFamily: "monospace",
+                                              fontSize: "12px",
+                                              fontWeight: 600,
+                                              color: "#0f172a",
+                                            }}
+                                          >
+                                            <span>{box.barcode_string}</span>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleCopyBarcode(
+                                                  box.barcode_string
+                                                )
+                                              }
+                                              title="Copy Barcode"
+                                              style={{
+                                                border: "none",
+                                                background: "transparent",
+                                                padding: 0,
+                                                cursor: "pointer",
+                                                color: "#3b82f6",
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                              }}
+                                            >
+                                              <i
+                                                className="fa fa-clone"
+                                                style={{ fontSize: "12px" }}
+                                              ></i>
+                                            </button>
+                                          </div>
+                                        </div>
+
+                                        {/* Info Rows */}
+                                        <div
+                                          style={{
+                                            borderTop: "1px solid #e2e8f0",
+                                            paddingTop: "6px",
+                                          }}
+                                        >
+                                          <div
+                                            style={{
+                                              display: "flex",
+                                              justifyContent: "space-between",
+                                              alignItems: "center",
+                                              padding: "4px 0",
+                                              borderBottom:
+                                                "1px solid #f8fafc",
+                                              fontSize: "12px",
+                                            }}
+                                          >
+                                            <span
+                                              style={{
+                                                color: "#64748b",
+                                                fontWeight: 500,
+                                              }}
+                                            >
+                                              Order Number:
+                                            </span>
+                                            <span
+                                              style={{
+                                                color: "#0f172a",
+                                                fontWeight: 700,
+                                              }}
+                                            >
+                                              {box.order_number ||
+                                                labelData?.order_number ||
+                                                labelData?.warehouse_reference ||
+                                                "-"}
+                                            </span>
+                                          </div>
+                                          <div
+                                            style={{
+                                              display: "flex",
+                                              justifyContent: "space-between",
+                                              alignItems: "center",
+                                              padding: "4px 0",
+                                              borderBottom:
+                                                "1px solid #f8fafc",
+                                              fontSize: "12px",
+                                            }}
+                                          >
+                                            <span
+                                              style={{
+                                                color: "#64748b",
+                                                fontWeight: 500,
+                                              }}
+                                            >
+                                              Warehouse Ref:
+                                            </span>
+                                            <span
+                                              style={{
+                                                color: "#0f172a",
+                                                fontWeight: 700,
+                                              }}
+                                            >
+                                              {labelData?.warehouse_reference ||
+                                                box.warehouse_reference ||
+                                                box.order_number ||
+                                                "-"}
+                                            </span>
+                                          </div>
+                                          <div
+                                            style={{
+                                              display: "flex",
+                                              justifyContent: "space-between",
+                                              alignItems: "center",
+                                              padding: "4px 0",
+                                              borderBottom:
+                                                "1px solid #f8fafc",
+                                              fontSize: "12px",
+                                            }}
+                                          >
+                                            <span
+                                              style={{
+                                                color: "#64748b",
+                                                fontWeight: 500,
+                                              }}
+                                            >
+                                              Origin Store:
+                                            </span>
+                                            <span
+                                              style={{
+                                                color: "#1e3a8a",
+                                                fontWeight: 600,
+                                                textAlign: "right",
+                                              }}
+                                            >
+                                              {box.origin_name ||
+                                                labelData?.origin_warehouse ||
+                                                "Origin"}
+                                            </span>
+                                          </div>
+                                          <div
+                                            style={{
+                                              display: "flex",
+                                              justifyContent: "space-between",
+                                              alignItems: "center",
+                                              padding: "4px 0",
+                                              borderBottom:
+                                                "1px solid #f8fafc",
+                                              fontSize: "12px",
+                                            }}
+                                          >
+                                            <span
+                                              style={{
+                                                color: "#64748b",
+                                                fontWeight: 500,
+                                              }}
+                                            >
+                                              Destination:
+                                            </span>
+                                            <span
+                                              style={{
+                                                color: "#2563eb",
+                                                fontWeight: 700,
+                                                textAlign: "right",
+                                              }}
+                                            >
+                                              {box.destination_name ||
+                                                labelData?.destination_warehouse ||
+                                                "-"}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* QR String Box */}
+                                      <div
+                                        style={{
+                                          marginTop: "12px",
+                                          background: "#f8fafc",
+                                          border: "1px dashed #cbd5e1",
+                                          borderRadius: "6px",
+                                          padding: "6px 8px",
+                                          fontSize: "9.5px",
+                                          fontFamily: "monospace",
+                                          color: "#64748b",
+                                          wordBreak: "break-all",
+                                          lineHeight: "1.35",
+                                        }}
+                                      >
+                                        {box.qr_code_data ||
+                                          `QR: REF:${labelData?.warehouse_reference || box.order_number}|ORD:${box.order_number || labelData?.order_number}|BOX:${box.box_number}/${box.total_boxes || labelData?.total_boxes || labelData?.boxes?.length}|ORG:${box.origin_name || labelData?.origin_warehouse}|DST:${box.destination_name || labelData?.destination_warehouse}|WT:${box.weight_kg || 0}KG`}
+                                      </div>
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="col-12 text-center py-5 text-muted">
+                                  No label boxes found for this order.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Modal Footer */}
+                          <div
+                            style={{
+                              background: "#ffffff",
+                              borderTop: "1px solid #e2e8f0",
+                              padding: "14px 24px",
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              flexWrap: "wrap",
+                              gap: "12px",
+                              borderBottomLeftRadius: "14px",
+                              borderBottomRightRadius: "14px",
+                            }}
+                          >
+                            <div
+                              style={{
+                                color: "#64748b",
+                                fontSize: "13px",
+                                fontWeight: 500,
+                              }}
+                            >
+                              Showing {labelData?.boxes?.length || 0} box
+                              barcode label(s)
+                            </div>
+                            <div className="d-flex align-items-center gap-2">
+                              <button
+                                type="button"
+                                className="btn"
+                                onClick={() => setLabelModalOpen(false)}
+                                style={{
+                                  background: "#dc2626",
+                                  color: "#ffffff",
+                                  padding: "7px 20px",
+                                  fontSize: "13px",
+                                  fontWeight: "500",
+                                  borderRadius: "6px",
+                                  border: "none",
+                                }}
+                              >
+                                Close
+                              </button>
+                              <button
+                                type="button"
+                                className="btn d-flex align-items-center gap-1"
+                                onClick={() => handlePrintLabels("4x6")}
+                                style={{
+                                  background: "#ffffff",
+                                  border: "1px solid #cbd5e1",
+                                  color: "#2563eb",
+                                  padding: "7px 18px",
+                                  fontSize: "13px",
+                                  fontWeight: "600",
+                                  borderRadius: "6px",
+                                }}
+                              >
+                                <i className="fa fa-arrow-down me-1"></i> 4x6
+                                PDF
+                              </button>
+                              <button
+                                type="button"
+                                className="btn d-flex align-items-center gap-1"
+                                onClick={() => handlePrintLabels("standard")}
+                                style={{
+                                  background: "#0f172a",
+                                  color: "#ffffff",
+                                  padding: "7px 22px",
+                                  fontSize: "13px",
+                                  fontWeight: "600",
+                                  borderRadius: "6px",
+                                  border: "none",
+                                }}
+                              >
+                                <i className="fa fa-print me-1"></i> Print
+                                Labels
+                              </button>
+                            </div>
+                          </div>
+                        </Box>
+                      </Modal>
+                      <Modal
                         open={modalproduct}
                         onClose={setModalproduct33}
                         aria-labelledby="modal-modal-title"
@@ -1124,18 +2560,18 @@ export default function WarehouseOrder() {
                             </button>
                           </div>
                           <div className="newModalGap noFormaControl table-responsive">
-                            <table className="table table-striped">
+                            <table className="table table-striped align-middle mb-0">
                               <thead>
-                                <tr>
-                                  <th>Product Description</th>
-                                  <th>Hazardous</th>
-                                  <th>Date</th>
-                                  <th>Dimension</th>
-                                  <th>Package Type</th>
-                                  <th>Packages</th>
-                                  <th>Weight</th>
-                                  <th>Pictures</th>
-                                  <th>Action</th>
+                                <tr style={{ backgroundColor: "#111c38" }}>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px" }}>Product Description</th>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px" }}>Hazardous</th>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px" }}>Date</th>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px" }}>Dimension</th>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px" }}>Package Type</th>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px" }}>Packages</th>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px" }}>Weight</th>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px" }}>Pictures</th>
+                                  <th style={{ backgroundColor: "#111c38", color: "#ffffff", fontWeight: 700, padding: "12px 14px", textAlign: "center" }}>Action</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1147,8 +2583,8 @@ export default function WarehouseOrder() {
                                       <td>
                                         {doc?.date_received
                                           ? new Date(
-                                              doc?.date_received,
-                                            ).toLocaleDateString("en-GB")
+                                            doc?.date_received,
+                                          ).toLocaleDateString("en-GB")
                                           : "-"}
                                       </td>
                                       <td>{doc?.dimension}</td>
@@ -1211,6 +2647,7 @@ export default function WarehouseOrder() {
                                             editmodalopen1product(doc);
                                           }}
                                           className="fa fa-pencil-square-o edit_icon"
+                                          title="Edit Product"
                                         ></i>
                                         <i
                                           onClick={() => {
@@ -1218,6 +2655,13 @@ export default function WarehouseOrder() {
                                             editmodalopen1viewdoc(doc);
                                           }}
                                           className="fa fa-eye"
+                                          title="View Product"
+                                        ></i>
+                                        <i
+                                          onClick={() => handleDeleteProduct(doc)}
+                                          className="fa fa-trash text-danger"
+                                          title="Delete Product"
+                                          style={{ cursor: "pointer", marginLeft: "8px" }}
                                         ></i>
                                       </td>
                                     </tr>
@@ -1791,7 +3235,7 @@ export default function WarehouseOrder() {
                               variant="contained"
                               onClick={editpostData}
                             >
-                              Edit
+                              Save
                             </button>
                           </div>
                         </Box>
@@ -3136,7 +4580,7 @@ export default function WarehouseOrder() {
                                   name="product_description"
                                   value={productData?.product_description || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Goods Description"
                                 ></input>
                               </div>
                               <div className="col-md-6">
@@ -3146,7 +4590,7 @@ export default function WarehouseOrder() {
                                   name="hazardous"
                                   value={productData?.hazardous || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Hazardous"
                                 ></input>
                               </div>
 
@@ -3162,7 +4606,7 @@ export default function WarehouseOrder() {
                                       : ""
                                   }
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Date Received"
                                 ></input>
                               </div>
                               <div className="col-md-6">
@@ -3172,7 +4616,7 @@ export default function WarehouseOrder() {
                                   name="package_type"
                                   value={productData?.package_type || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Package Type"
                                 ></input>
                               </div>
 
@@ -3183,23 +4627,25 @@ export default function WarehouseOrder() {
                                   name="packages"
                                   value={productData?.packages || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Packages"
                                 ></input>
                               </div>
                               <div className="col-md-6">
                                 <label>Dimension</label>
                                 <input
+                                  type="number"
                                   className="form-control"
                                   name="dimension"
                                   value={productData?.dimension || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Dimension"
                                 ></input>
                               </div>
 
                               <div className="col-md-6">
                                 <label>Weight</label>
                                 <input
+                                  type="number"
                                   className="form-control"
                                   name="weight"
                                   value={productData?.weight || ""}
@@ -3214,7 +4660,7 @@ export default function WarehouseOrder() {
                                   name="warehouse_ref"
                                   value={productData?.warehouse_ref || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Warehouse Ref"
                                 ></input>
                               </div>
 
@@ -3239,7 +4685,7 @@ export default function WarehouseOrder() {
                                   name="groupage_batch_ref"
                                   value={productData?.groupage_batch_ref || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Groupage Batch Ref"
                                 ></input>
                               </div>
 
@@ -3250,7 +4696,7 @@ export default function WarehouseOrder() {
                                   name="warehouse_receipt_number"
                                   value={productData?.warehouse_receipt_number || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Warehouse Receipt Number"
                                 ></input>
                               </div>
                               <div className="col-md-6">
@@ -3265,7 +4711,7 @@ export default function WarehouseOrder() {
                                       : ""
                                   }
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Date Dispatched"
                                 ></input>
                               </div>
 
@@ -3276,7 +4722,7 @@ export default function WarehouseOrder() {
                                   name="supplier_address"
                                   value={productData?.supplier_address || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Supplier Address"
                                 ></input>
                               </div>
                               <div className="col-md-6">
@@ -3286,28 +4732,30 @@ export default function WarehouseOrder() {
                                   name="warehouse_collect"
                                   value={productData?.warehouse_collect || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Warehouse Collect"
                                 ></input>
                               </div>
 
                               <div className="col-md-6">
                                 <label>Costs To Collect</label>
                                 <input
+                                  type="number"
                                   className="form-control"
                                   name="costs_to_collect"
                                   value={productData?.costs_to_collect || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Costs To Collect"
                                 ></input>
                               </div>
                               <div className="col-md-6">
                                 <label>Port Of Loading</label>
                                 <input
+                                  type="number"
                                   className="form-control"
                                   name="port_of_loading"
                                   value={productData?.port_of_loading || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Port Of Loading"
                                 ></input>
                               </div>
 
@@ -3318,7 +4766,7 @@ export default function WarehouseOrder() {
                                   name="warehouse_dispatch"
                                   value={productData?.warehouse_dispatch || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Warehouse Dispatch"
                                 ></input>
                               </div>
                               <div className="col-md-6">
@@ -3328,7 +4776,7 @@ export default function WarehouseOrder() {
                                   name="warehouse_cost"
                                   value={productData?.warehouse_cost || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Warehouse Cost"
                                 ></input>
                               </div>
 
@@ -3339,7 +4787,7 @@ export default function WarehouseOrder() {
                                   name="cost_to_dispatch"
                                   value={productData?.cost_to_dispatch || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Cost To Dispatch"
                                 ></input>
                               </div>
                               <div className="col-md-6">
@@ -3349,7 +4797,7 @@ export default function WarehouseOrder() {
                                   name="waybill_ref"
                                   value={productData?.waybill_ref || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Waybill Ref"
                                 ></input>
                               </div>
 
@@ -3360,7 +4808,7 @@ export default function WarehouseOrder() {
                                   name="supplier_email"
                                   value={productData?.supplier_email || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Supplier Email"
                                 ></input>
                               </div>
                               <div className="col-md-6">
@@ -3370,7 +4818,7 @@ export default function WarehouseOrder() {
                                   name="supplier_contact"
                                   value={productData?.supplier_contact || ""}
                                   onChange={handlechangegetdatainput}
-                                  placeholder="warehouse name"
+                                  placeholder="Enter Supplier Contact"
                                 ></input>
                               </div>
                               <div className="col-md-12">

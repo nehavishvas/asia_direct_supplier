@@ -2,396 +2,1217 @@ import axios from "axios";
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import { toast } from "react-toastify";
+import { toast, ToastContainer } from "react-toastify";
 import DeleteIcon from "@mui/icons-material/Delete";
+import CloseIcon from "@mui/icons-material/Close";
+import Swal from "sweetalert2";
+import { Modal, Box } from "@mui/material";
+
 export default function WarehouseDetails() {
   const location = useLocation();
-  const info = location.state.data;
-  console.log(info);
-   const [documents, setDocuments] = useState({});
   const navigate = useNavigate();
+
+  // Retrieve order info from location.state or fallback to sessionStorage
+  const [info, setInfo] = useState(() => {
+    if (location?.state?.data) {
+      try {
+        sessionStorage.setItem(
+          "current_warehouse_order",
+          JSON.stringify(location.state.data)
+        );
+      } catch (e) {
+        console.error(e);
+      }
+      return location.state.data;
+    }
+    try {
+      const saved = sessionStorage.getItem("current_warehouse_order");
+      return saved ? JSON.parse(saved) : {};
+    } catch (e) {
+      return {};
+    }
+  });
+
+  const [documents, setDocuments] = useState({});
   const [apidata, setApidata] = useState([]);
-  const postassiandata = () => {
-    const data = {
-      warehouse_assign_order_id: info.warehouse_assign_order_id,
-    };
+  const [loading, setLoading] = useState(false);
+
+  // Edit Product Modal states
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [productData, setProductData] = useState({});
+  const [editProductPictures, setEditProductPictures] = useState([]);
+  const [updatingProduct, setUpdatingProduct] = useState(false);
+
+  // Helper for picture URLs
+  const getPictureUrls = (pictures) => {
+    if (!pictures) return [];
+    let picsArray = [];
+    if (typeof pictures === "string") {
+      try {
+        picsArray = JSON.parse(pictures);
+      } catch (e) {
+        picsArray = [pictures];
+      }
+    } else if (Array.isArray(pictures)) {
+      picsArray = pictures;
+    }
+    const baseUrl =
+      process.env.REACT_APP_BASE_URL ||
+      "https://mobappssolutiondevelopment.com/api/";
+    let cleanBaseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+    try {
+      cleanBaseUrl = new URL(baseUrl).origin + "/";
+    } catch (e) {}
+
+    return picsArray
+      .map((p) => {
+        if (!p) return null;
+        const pStr = typeof p === "string" ? p : p.filename || p.path || "";
+        if (!pStr) return null;
+        if (pStr.startsWith("http://") || pStr.startsWith("https://")) {
+          return pStr;
+        }
+        const cleanPath = pStr.startsWith("/") ? pStr.slice(1) : pStr;
+        if (cleanPath.startsWith("uploads/")) {
+          return `${cleanBaseUrl}${cleanPath}`;
+        }
+        return `${cleanBaseUrl}uploads/product_pictures/${cleanPath}`;
+      })
+      .filter(Boolean);
+  };
+
+  // Fetch products for this warehouse order
+  const fetchProducts = async () => {
+    const supplierWarehouseId =
+      info?.id ||
+      info?.supplier_warehouse_id ||
+      info?.supplier_warehouse_order_id;
+
+    if (supplierWarehouseId) {
+      try {
+        setLoading(true);
+        const response = await axios.get(
+          `${process.env.REACT_APP_BASE_URL}getSupplierWarehouseProducts?supplier_warehouse_id=${supplierWarehouseId}`
+        );
+        if (response.data && response.data.success) {
+          setApidata(response.data.data || []);
+          return;
+        }
+      } catch (err) {
+        console.error("Error fetching supplier warehouse products:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    if (info?.warehouse_assign_order_id) {
+      try {
+        setLoading(true);
+        const response = await axios.post(
+          `${process.env.REACT_APP_BASE_URL}getWarehouseOrderProduct`,
+          { warehouse_assign_order_id: info.warehouse_assign_order_id }
+        );
+        if (response.data) {
+          setApidata(response.data.data || []);
+        }
+      } catch (err) {
+        console.error("Error fetching warehouse order product:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    fetchProducts();
+  }, [info]);
+
+  // Fetch freight images / documents if freight_id exists
+  const getFreightImages = () => {
+    if (!info?.freight_id) return;
+    const data = { freight_id: info.freight_id, uploaded_by: "1" };
     axios
-      .post(`${process.env.REACT_APP_BASE_URL}getWarehouseOrderProduct`, data)
+      .post(`${process.env.REACT_APP_BASE_URL}GetFreightImages`, data)
       .then((response) => {
-        console.log(response.data.data);
-        setApidata(response.data.data);
+        setDocuments(response.data.data || {});
       })
       .catch((error) => {
-        console.log(error.response.data);
+        console.log(error.response?.data);
       });
   };
 
   useEffect(() => {
-    postassiandata();
-  }, []);
+    getFreightImages();
+  }, [info]);
+
+  // Delete document
+  const deleteapi = (id) => {
+    const data11 = { doc_id: id };
+    axios
+      .post(`${process.env.REACT_APP_BASE_URL}DeleteDocument`, data11)
+      .then((response) => {
+        getFreightImages();
+        toast.success(response.data.message || "Document deleted successfully");
+      })
+      .catch((error) => {
+        console.log(error.response?.data);
+      });
+  };
+
   const handleclicknav = () => {
     navigate("/supplier/WarehouseOrder");
   };
 
-    const GetFreightImages = () => {
-        const data = { freight_id: info.freight_id, uploaded_by: "1" };
-      
-        axios
-          .post(`${process.env.REACT_APP_BASE_URL}GetFreightImages`, data)
-          .then((response) => {
-            console.log(response.data.data);
-            setDocuments(response.data.data);
-          })
-          .catch((error) => {
-            console.log(error.response?.data);
-          });
-      };
-    useEffect(() => {
-      GetFreightImages();
-    }, []);
+  // Open edit product modal
+  const handleEditProduct = (item) => {
+    setProductData(item || {});
+    setEditProductPictures([]);
+    setEditModalOpen(true);
+  };
 
-     const deleteapi = (id) => {
-        console.log(id);
-        const data11 = {
-          doc_id: id,
-        };
-        axios
-          .post(`${process.env.REACT_APP_BASE_URL}DeleteDocument`, data11)
-          .then((response) => {
-            GetFreightImages();
-            toast.success(response.data.message);
-          })
-          .catch((error) => {
-            console.log(error.response.data);
-          });
+  // Delete Product API with confirmation and force delete support
+  const handleDeleteProduct = (doc) => {
+    const productId = doc?.id || doc?.product_id;
+    const desc = doc?.product_description || `Product #${productId}`;
+
+    Swal.fire({
+      title: "Delete Product?",
+      text: `Are you sure you want to delete "${desc}"?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#6c757d",
+      confirmButtonText: "Yes, delete it!",
+      cancelButtonText: "Cancel",
+    }).then((result) => {
+      if (result.isConfirmed) {
+        executeDeleteProduct(productId, false, desc, doc);
+      }
+    });
+  };
+
+  const executeDeleteProduct = async (
+    productId,
+    force = false,
+    desc = "",
+    doc = null
+  ) => {
+    try {
+      const baseUrl =
+        process.env.REACT_APP_BASE_URL ||
+        "https://mobappssolutiondevelopment.com/api/";
+      const cleanBaseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+      const apiUrl = `${cleanBaseUrl}warehouse/orders/products/delete`;
+
+      const payload = {
+        id: productId,
+        product_id: productId,
+        force: force,
       };
+
+      const response = await axios.post(apiUrl, payload);
+
+      if (response.data && response.data.success) {
+        toast.success(response.data.message || "Product deleted successfully");
+        Swal.fire({
+          title: "Deleted!",
+          text: response.data.message || "Product deleted successfully.",
+          icon: "success",
+          timer: 2000,
+          showConfirmButton: false,
+        });
+
+        // Optimistically filter out
+        setApidata((prev) =>
+          prev.filter((p) => (p.id || p.product_id) !== productId)
+        );
+
+        // Re-fetch products from server
+        fetchProducts();
+      } else {
+        handleDeleteProductError(
+          response.data?.message || "Failed to delete product",
+          productId,
+          desc,
+          doc,
+          force
+        );
+      }
+    } catch (error) {
+      console.error("Error deleting product:", error);
+      const statusCode = error.response?.status;
+      const errorMessage =
+        error.response?.data?.message ||
+        error.message ||
+        "Something went wrong while deleting the product.";
+
+      handleDeleteProductError(
+        errorMessage,
+        productId,
+        desc,
+        doc,
+        force,
+        statusCode
+      );
+    }
+  };
+
+  const handleDeleteProductError = (
+    message,
+    productId,
+    desc,
+    doc,
+    alreadyForced = false,
+    statusCode = null
+  ) => {
+    const isScanError =
+      statusCode === 400 ||
+      (message &&
+        (message.toLowerCase().includes("scanned") ||
+          message.toLowerCase().includes("processed") ||
+          message.toLowerCase().includes("collected from supplier")));
+
+    if (isScanError && !alreadyForced) {
+      Swal.fire({
+        title: "Product Already Scanned / Processed",
+        html: `
+          <div style="text-align: left; font-size: 14px;">
+            <p style="color: #d33; font-weight: 600;">${message}</p>
+            <p>This product or its package has already been scanned/processed at the warehouse.</p>
+            <p>Do you want to <strong>Force Delete</strong> this product?</p>
+          </div>
+        `,
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#d33",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Yes, Force Delete",
+        cancelButtonText: "Cancel",
+      }).then((result) => {
+        if (result.isConfirmed) {
+          executeDeleteProduct(productId, true, desc, doc);
+        }
+      });
+    } else {
+      Swal.fire({
+        title: "Cannot Delete Product",
+        text: message,
+        icon: "error",
+      });
+    }
+  };
+
+  const handleProductInputChange = (e) => {
+    const { name, value } = e.target;
+    setProductData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleEditPictureChange = (e) => {
+    const files = Array.from(e.target.files);
+    if (!files || files.length === 0) return;
+    if (editProductPictures.length + files.length > 4) {
+      toast.error("You can upload a maximum of 4 images.");
+      const remaining = 4 - editProductPictures.length;
+      if (remaining > 0) {
+        setEditProductPictures((prev) => [
+          ...prev,
+          ...files.slice(0, remaining),
+        ]);
+      }
+    } else {
+      setEditProductPictures((prev) => [...prev, ...files]);
+    }
+    e.target.value = "";
+  };
+
+  const removeEditPicture = (index) => {
+    setEditProductPictures((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const saveEditedProduct = async () => {
+    setUpdatingProduct(true);
+    try {
+      const formData = new FormData();
+      formData.append("id", productData?.id || "");
+      formData.append("warehouse_products_id", productData?.id || "");
+      formData.append(
+        "product_description",
+        productData?.product_description || ""
+      );
+      formData.append("hazardous", productData?.hazardous || "No");
+      formData.append("date_received", productData?.date_received || "");
+      formData.append("package_type", productData?.package_type || "");
+      formData.append("packages", productData?.packages || "");
+      formData.append("dimension", productData?.dimension || "");
+      formData.append("weight", productData?.weight || "");
+      formData.append("warehouse_ref", productData?.warehouse_ref || "");
+      formData.append("freight", productData?.freight || "");
+      formData.append(
+        "groupage_batch_ref",
+        productData?.groupage_batch_ref || ""
+      );
+      formData.append("supplier", productData?.supplier || "");
+      formData.append(
+        "warehouse_receipt_number",
+        productData?.warehouse_receipt_number || ""
+      );
+      formData.append("tracking_number", productData?.tracking_number || "");
+      formData.append("date_dispatched", productData?.date_dispatched || "");
+      formData.append("supplier_address", productData?.supplier_address || "");
+      formData.append("warehouse_collect", productData?.warehouse_collect || "");
+      formData.append("costs_to_collect", productData?.costs_to_collect || "");
+      formData.append("port_of_loading", productData?.port_of_loading || "");
+      formData.append(
+        "warehouse_dispatch",
+        productData?.warehouse_dispatch || ""
+      );
+      formData.append("warehouse_cost", productData?.warehouse_cost || "");
+      formData.append("cost_to_dispatch", productData?.cost_to_dispatch || "");
+      formData.append("waybill_ref", productData?.waybill_ref || "");
+      formData.append("supplier_email", productData?.supplier_email || "");
+      formData.append("supplier_contact", productData?.supplier_contact || "");
+
+      if (editProductPictures && editProductPictures.length > 0) {
+        editProductPictures.forEach((file) => {
+          formData.append("pictures", file);
+        });
+      }
+
+      const response = await axios.post(
+        `${process.env.REACT_APP_BASE_URL}updateSupplierWarehouseProduct`,
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        }
+      );
+
+      if (response?.data?.success) {
+        toast.success(response.data.message || "Product updated successfully!");
+        setEditModalOpen(false);
+        setEditProductPictures([]);
+        fetchProducts();
+      } else {
+        toast.error(response?.data?.message || "Failed to update product");
+      }
+    } catch (error) {
+      console.error("Error updating product:", error);
+      toast.error(error.response?.data?.message || "Error updating product");
+    } finally {
+      setUpdatingProduct(false);
+    }
+  };
+
   return (
-    <div className="wpWrapper">
-      <div className="container-fluid">
-        <div className="formDetails">
-          <div className="row">
-            <div className="col-lg-12">
-              <div className="d-flex">
-                <div>
-                  <ArrowBackIcon
-                    onClick={handleclicknav}
-                    className="text-dark"
-                    style={{ cursor: "pointer" }}
-                  />
-                </div>
-                <div>
-                  <h4 className="det_hd text-start ms-3">Warehouse Full Details</h4>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="details_box">
-            <div className="row">
-              <div className="col-md-4 pe-4">
-                <div className=" card desti_card">
-                  <div className="card-body">
-                    <div>
-                      <h6 className="orgin_hd">Warehouse Details</h6>
-                      <span className="line"></span>
-                    </div>
-                    <div className="main_det">
-                      <div className="table-responsive">
-                        <table className="det_show">
-                          <tbody>
-                            <tr>
-                              <td className="fright_num">
-                                <p className="client_para1">Freight number:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {info.freight_number}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1">Date:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {new Date(info.date).toLocaleDateString(
-                                    "en-GB"
-                                  )}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1">Client:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {info.client_name}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1">Client Ref:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {info.client_ref_name}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1">Groupage:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {info.batch_number}
-                                </p>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="col-md-4">
-                <div className="card desti_card">
-                  <div className="card-body">
-                    <div className="">
-                      <h6 className="orgin_hd">Costs Estimates</h6>
-                      <span className="line"></span>
-                    </div>
-                    <div className="main_det">
-                      <div className="table-responsive">
-                        <table className="det_show">
-                          <thead>
-                            <tr>
-                              <td className="ship_hd1"></td>
-                              <td className="ship_hd2">Warehouse</td>
-                              <td className="ship_hd3 pe-2">Other</td>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <tr>
-                              <td>
-                                <p className="client_para1">Collection</p>
-                              </td>
-                              <td>
-                                <p className="client_para1"></p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {info.costs_to_collect}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1">Warehouse</p>
-                              </td>
-                              <td>
-                                <p className="client_para1"></p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {info.warehouse_cost}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1 ">cost to collect</p>
-                              </td>
-                              <td>
-                                <p className="client_para1 "></p>
-                              </td>
-                              <td>
-                                <p className="client_para1 ">
-                                  {info.costs_to_collect}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1 ">Origin On Carriage Costs</p>
-                              </td>
-                              <td>
-                                <p className="client_para1 "></p>
-                              </td>
-                              <td>
-                                <p className="client_para1 ">
-                                  {info.origin_oncarriage_costs}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1 ">Origin Incidental cost</p>
-                              </td>
-                              <td>
-                                <p className="client_para1 mb-3"></p>
-                              </td>
-                              <td>
-                                <p className="client_para1 mb-3">
-                                  {info.origin_Incidental_costs}
-                                </p>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-               <div className="col-md-4 pe-4">
-                <div className=" card desti_card">
-                  <div className="card-body">
-                    <div>
-                      <h6 className="orgin_hd">Packages Details</h6>
-                      <span className="line"></span>
-                    </div>
-                    <div className="main_det">
-                      <div className="table-responsive">
-                        <table className="det_show">
-                          <tbody>
-                            <tr>
-                              <td className="fright_num">
-                                <p className="client_para1">Weight:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {info.total_warehouse_weight}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
+    <div
+      className="wpWrapper"
+      style={{
+        height: "calc(100vh - 70px)",
+        overflowY: "auto",
+        overflowX: "hidden",
+        backgroundColor: "#ffffff",
+      }}
+    >
+      <ToastContainer />
+      {/* CSS Override to guarantee solid dark blue table header matching screenshot */}
+      <style>{`
+        .custom-warehouse-table {
+          width: 100%;
+          border-collapse: separate !important;
+          border-spacing: 0 !important;
+        }
+        .custom-warehouse-table thead,
+        .custom-warehouse-table thead tr {
+          background-color: #111c38 !important;
+          background: #111c38 !important;
+        }
+        .custom-warehouse-table thead th {
+          background-color: #111c38 !important;
+          background: #111c38 !important;
+          color: #ffffff !important;
+          font-weight: 700 !important;
+          font-size: 13px !important;
+          padding: 12px 14px !important;
+          border: none !important;
+          white-space: nowrap !important;
+          text-align: left;
+        }
+        .custom-warehouse-table thead th:last-child {
+          text-align: center;
+        }
+        .custom-warehouse-table tbody td {
+          padding: 12px 14px !important;
+          font-size: 13px !important;
+          color: #1e293b !important;
+          border-bottom: 1px solid #f1f5f9 !important;
+          background-color: #ffffff !important;
+        }
+      `}</style>
 
-                              <td>
-                                <p className="client_para1">Dimensions:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                 {info.total_warehouse_dimension}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1">Packages:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  {info.total_warehouse_noOfPackages}
-                                </p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td>
-                                <p className="client_para1">Orders:</p>
-                              </td>
-                              <td>
-                                <p className="client_para1">
-                                  
-                                </p>
-                              </td>
-                            </tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
+      <div className="container-fluid px-2" style={{ maxWidth: "100%", overflowX: "hidden" }}>
+        {/* Top Header Bar */}
+        <div className="d-flex align-items-center mb-4">
+          <ArrowBackIcon
+            onClick={handleclicknav}
+            className="text-dark me-2"
+            style={{ cursor: "pointer", fontSize: "24px" }}
+            titleAccess="Back to Warehouse Orders"
+          />
+          <h4
+            style={{
+              fontWeight: 700,
+              color: "#0f172a",
+              margin: 0,
+              fontSize: "20px",
+            }}
+          >
+            Warehouse Full Details
+          </h4>
+        </div>
+
+        {/* 3 Top Cards Grid */}
+        <div className="row g-3 mb-4 mx-0">
+          {/* Card 1: Warehouse Details */}
+          <div className="col-lg-4 col-md-12 col-12">
+            <h6
+              style={{
+                fontWeight: 700,
+                color: "#1e293b",
+                fontSize: "15px",
+                marginBottom: "8px",
+              }}
+            >
+              Warehouse Details
+            </h6>
+            <div
+              style={{
+                background: "#f0f4f9",
+                borderRadius: "12px",
+                border: "1px solid #e2e8f0",
+                padding: "16px 20px",
+                minHeight: "220px",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div>
+                <div className="d-flex align-items-center mb-3">
+                  <i
+                    className="fa fa-calendar-check-o text-primary me-2"
+                    style={{ fontSize: "16px" }}
+                  ></i>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color: "#0f172a",
+                      fontSize: "14.5px",
+                    }}
+                  >
+                    Order Details
+                  </span>
+                </div>
+                <div style={{ fontSize: "12.5px" }}>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Order Number:</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.order_number ||
+                        info?.warehouse_number ||
+                        info?.freight_number ||
+                        info?.order_id ||
+                        "-"}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Date:</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.created_at
+                        ? new Date(info.created_at).toLocaleDateString("en-GB")
+                        : info?.date_received
+                        ? new Date(info.date_received).toLocaleDateString("en-GB")
+                        : info?.date
+                        ? new Date(info.date).toLocaleDateString("en-GB")
+                        : "-"}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Client:</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.customer_name || info?.client_name || "-"}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Client Ref:</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.customer_ref || info?.client_ref_name || "-"}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1">
+                    <span style={{ color: "#64748b" }}>Groupage:</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.batch_number || info?.groupage_batch_ref || ""}
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-            <div className="col-md-12">
-            <div className="card desti_card">
-              <div className="card-body mb-3">
-                {Object.keys(documents).map((groupName, groupIndex) => (
-                  <div key={groupIndex} className="mb-2">
-                    <label>{groupName} :</label>
-                    {documents[groupName]?.map((item, index) => (
-                      <div key={item.id} className="d-flex align-items-center">
-                        <a
-                          href={`${process.env.REACT_APP_BASE_URLdocument}${item?.document}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="view_docu ms-2"
-                        >
-                          View Document
-                        </a>
-                        <DeleteIcon
-                          onClick={() => deleteapi(item.id)}
-                          className="text-danger ms-2"
-                          style={{ cursor: "pointer" }}
-                        />
-                      </div>
-                    ))}
+
+          {/* Card 2: Costs Estimates */}
+          <div className="col-lg-4 col-md-12 col-12">
+            <h6
+              style={{
+                fontWeight: 700,
+                color: "#1e293b",
+                fontSize: "15px",
+                marginBottom: "8px",
+              }}
+            >
+              Costs Estimates
+            </h6>
+            <div
+              style={{
+                background: "#f0f4f9",
+                borderRadius: "12px",
+                border: "1px solid #e2e8f0",
+                padding: "16px 20px",
+                minHeight: "220px",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div>
+                <div className="d-flex align-items-center mb-3">
+                  <i
+                    className="fa fa-usd text-primary me-2"
+                    style={{ fontSize: "16px", fontWeight: "bold" }}
+                  ></i>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color: "#0f172a",
+                      fontSize: "14.5px",
+                    }}
+                  >
+                    Cost Breakdown
+                  </span>
+                </div>
+                <div style={{ fontSize: "12.5px" }}>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Collection</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.costs_to_collect ?? 0}
+                    </span>
                   </div>
-                ))}
-          
-                {/* Quotation (separate because it's not part of groups) */}
-                <div className="mb-2">
-                  <label>Attach Quotation :</label>
-                  {info.attachment_Estimate && (
-                    <a
-                      href={`${process.env.REACT_APP_BASE_URL}document/${info?.attachment_Estimate}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="view_docu ms-2"
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Warehouse</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.warehouse_cost ?? 0}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Cost to Collect</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.costs_to_collect ?? 0}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>
+                      Origin On Carriage Costs
+                    </span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.origin_oncarriage_costs || ""}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1">
+                    <span style={{ color: "#64748b" }}>
+                      Origin Incidental Cost
+                    </span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.origin_Incidental_costs || ""}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Packages Details */}
+          <div className="col-lg-4 col-md-12 col-12">
+            <h6
+              style={{
+                fontWeight: 700,
+                color: "#1e293b",
+                fontSize: "15px",
+                marginBottom: "8px",
+              }}
+            >
+              Packages Details
+            </h6>
+            <div
+              style={{
+                background: "#f0f4f9",
+                borderRadius: "12px",
+                border: "1px solid #e2e8f0",
+                padding: "16px 20px",
+                minHeight: "220px",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div>
+                <div className="d-flex align-items-center mb-3">
+                  <i
+                    className="fa fa-archive text-primary me-2"
+                    style={{ fontSize: "16px" }}
+                  ></i>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color: "#0f172a",
+                      fontSize: "14.5px",
+                    }}
+                  >
+                    Package Summary
+                  </span>
+                </div>
+                <div style={{ fontSize: "12.5px" }}>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Weight:</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.total_weight ??
+                        info?.total_warehouse_weight ??
+                        0}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1 border-bottom border-light">
+                    <span style={{ color: "#64748b" }}>Dimensions:</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.total_cbm ??
+                        info?.total_warehouse_dimension ??
+                        0}
+                    </span>
+                  </div>
+                  <div className="d-flex justify-content-between py-1">
+                    <span style={{ color: "#64748b" }}>Packages:</span>
+                    <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                      {info?.total_packages ??
+                        info?.total_warehouse_noOfPackages ??
+                        0}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Attach Quotation / Documents Section */}
+        <div
+          style={{
+            background: "#ffffff",
+            border: "1px solid #e2e8f0",
+            borderRadius: "8px",
+            padding: "14px 20px",
+            marginBottom: "24px",
+          }}
+        >
+          <div className="d-flex align-items-center flex-wrap gap-2">
+            <span style={{ fontWeight: 600, color: "#0f172a", fontSize: "13.5px" }}>
+              Attach Quotation :
+            </span>
+            {info?.attachment_Estimate ? (
+              <a
+                href={`${process.env.REACT_APP_BASE_URL}document/${info?.attachment_Estimate}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="view_docu ms-2 text-primary"
+                style={{ fontSize: "13px", textDecoration: "underline" }}
+              >
+                View Document
+              </a>
+            ) : (
+              <span className="text-muted ms-1" style={{ fontSize: "13px" }}>
+                -
+              </span>
+            )}
+          </div>
+
+          {/* Grouped Documents from GetFreightImages */}
+          {documents && Object.keys(documents).length > 0 && (
+            <div className="mt-3 pt-2 border-top">
+              {Object.keys(documents).map((groupName, groupIndex) => (
+                <div key={groupIndex} className="mb-2">
+                  <label style={{ fontWeight: 600, fontSize: "13px" }}>
+                    {groupName} :
+                  </label>
+                  {documents[groupName]?.map((docItem) => (
+                    <div
+                      key={docItem.id}
+                      className="d-inline-flex align-items-center ms-2 mb-1"
                     >
-                      View Document
-                    </a>
-                  )}
+                      <a
+                        href={`${process.env.REACT_APP_BASE_URLdocument || process.env.REACT_APP_BASE_URL + "document/"}${docItem?.document}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="badge bg-light text-primary border p-2"
+                        style={{ textDecoration: "none" }}
+                      >
+                        <i className="fa fa-file-text-o me-1"></i> View Document
+                      </a>
+                      <DeleteIcon
+                        onClick={() => deleteapi(docItem.id)}
+                        className="text-danger ms-1"
+                        style={{ cursor: "pointer", fontSize: "18px" }}
+                        titleAccess="Delete Document"
+                      />
+                    </div>
+                  ))}
                 </div>
-              </div>
+              ))}
             </div>
-          </div>
-          <div className="table-responsive mt-2">
-            <table className="table table-striped tableICon">
+          )}
+
+          {/* Direct uploaded files array from supplier_warehouse_orders */}
+          {info?.files && Array.isArray(info.files) && info.files.length > 0 && (
+            <div className="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
+              {info.files.map((file, idx) => (
+                <a
+                  key={idx}
+                  href={
+                    file?.file_url ||
+                    `${process.env.REACT_APP_BASE_URL}document/${file?.filename || file}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="badge bg-light text-primary border p-2"
+                  style={{ textDecoration: "none" }}
+                >
+                  <i className="fa fa-file me-1"></i> Document {idx + 1}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Products Table with Solid Dark Navy Header and Action Icons */}
+        <div
+          style={{
+            background: "#ffffff",
+            border: "1px solid #e2e8f0",
+            borderRadius: "8px",
+            overflow: "hidden",
+            boxShadow: "0 1px 3px rgba(0, 0, 0, 0.04)",
+          }}
+        >
+          <div className="table-responsive">
+            <table className="custom-warehouse-table table mb-0 align-middle">
               <thead>
                 <tr>
-                  <th scope="col">Product Description</th>
-                  <th scope="col">Waybill</th>
-                  <th scope="col">Warehouse Ref</th>
-                  <th scope="col">Date Received</th>
-                  <th scope="col">Package Type</th>
-                  <th scope="col">Packages</th>
-                  <th scope="col">Dimension</th>
-                  <th scope="col">Weight</th>
+                  <th style={{ backgroundColor: "#111c38", color: "#ffffff" }}>
+                    Product Description
+                  </th>
+                  <th style={{ backgroundColor: "#111c38", color: "#ffffff" }}>
+                    Warehouse Ref
+                  </th>
+                  <th style={{ backgroundColor: "#111c38", color: "#ffffff" }}>
+                    Date Received
+                  </th>
+                  <th style={{ backgroundColor: "#111c38", color: "#ffffff" }}>
+                    Package Type
+                  </th>
+                  <th style={{ backgroundColor: "#111c38", color: "#ffffff" }}>
+                    Packages
+                  </th>
+                  <th style={{ backgroundColor: "#111c38", color: "#ffffff" }}>
+                    Dimension
+                  </th>
+                  <th style={{ backgroundColor: "#111c38", color: "#ffffff" }}>
+                    Weight
+                  </th>
+                  <th
+                    style={{
+                      backgroundColor: "#111c38",
+                      color: "#ffffff",
+                      textAlign: "center",
+                    }}
+                  >
+                    Action
+                  </th>
                 </tr>
               </thead>
-              <tbody style={{ border: "none" }}>
-                {apidata &&
-                  apidata.length > 0 &&
-                  apidata.map((item, index) => {
-                    return (
-                      <>
-                        <tr className="border-bottom" key={index}>
-                          <td>{item.product_description}</td>
-                          <td>{item.tracking_number}</td>
-                          <td>{item.warehouse_ref}</td>
-                          <td>
-                            {new Date(item.date_received).toLocaleDateString(
+              <tbody>
+                {apidata && apidata.length > 0 ? (
+                  apidata.map((item, index) => (
+                    <tr key={index}>
+                      <td>
+                        {item.product_description ||
+                          item.goods_description ||
+                          "-"}
+                      </td>
+                      <td>
+                        {item.warehouse_ref ||
+                          item.tracking_number ||
+                          item.waybill_ref ||
+                          "-"}
+                      </td>
+                      <td>
+                        {item.date_received
+                          ? new Date(item.date_received).toLocaleDateString(
                               "en-GB"
-                            )}
-                          </td>
-                          <td>{item.package_type}</td>
-                          <td>{item.packages}</td>
-                          <td>{item.dimension}</td>
-                          <td>{item.weight}</td>
-                        </tr>
-                      </>
-                    );
-                  })}
+                            )
+                          : "-"}
+                      </td>
+                      <td>{item.package_type || "-"}</td>
+                      <td>{item.packages ?? "-"}</td>
+                      <td>{item.dimension ?? "-"}</td>
+                      <td>{item.weight ?? "-"}</td>
+                      <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+                        <i
+                          className="fa fa-pencil-square-o edit_icon"
+                          title="Edit Product"
+                          style={{
+                            cursor: "pointer",
+                            color: "#64748b",
+                            fontSize: "16px",
+                            marginRight: "14px",
+                          }}
+                          onClick={() => handleEditProduct(item)}
+                        ></i>
+                        <i
+                          className="fa fa-trash text-danger"
+                          title="Delete Product"
+                          style={{
+                            cursor: "pointer",
+                            fontSize: "16px",
+                          }}
+                          onClick={() => handleDeleteProduct(item)}
+                        ></i>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan="8" className="text-center py-5 text-muted">
+                      {loading
+                        ? "Loading products..."
+                        : "No products found for this warehouse order."}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </div>
+
+        {/* Edit Product Modal */}
+        <Modal
+          open={editModalOpen}
+          onClose={() => setEditModalOpen(false)}
+          aria-labelledby="modal-edit-product-title"
+        >
+          <Box
+            sx={{
+              position: "absolute",
+              top: "50%",
+              left: "50%",
+              transform: "translate(-50%, -50%)",
+              width: { xs: "95%", sm: "85%", md: "70%", lg: "55%" },
+              maxHeight: "90vh",
+              overflowY: "auto",
+              bgcolor: "#ffffff",
+              borderRadius: "12px",
+              boxShadow: 24,
+              p: 3,
+            }}
+          >
+            <div className="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+              <h5
+                id="modal-edit-product-title"
+                style={{ fontWeight: 700, margin: 0, color: "#0f172a" }}
+              >
+                Edit Product
+              </h5>
+              <button
+                type="button"
+                className="btn btn-close"
+                onClick={() => setEditModalOpen(false)}
+              >
+                <CloseIcon />
+              </button>
+            </div>
+
+            <div className="row g-3">
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Product Description <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  name="product_description"
+                  value={productData.product_description || ""}
+                  onChange={handleProductInputChange}
+                  placeholder="Product description"
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Hazardous
+                </label>
+                <select
+                  className="form-control"
+                  name="hazardous"
+                  value={productData.hazardous || "No"}
+                  onChange={handleProductInputChange}
+                >
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                </select>
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Date Received
+                </label>
+                <input
+                  type="date"
+                  className="form-control"
+                  name="date_received"
+                  value={
+                    productData.date_received
+                      ? productData.date_received.split("T")[0]
+                      : ""
+                  }
+                  onChange={handleProductInputChange}
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Package Type
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  name="package_type"
+                  value={productData.package_type || ""}
+                  onChange={handleProductInputChange}
+                  placeholder="e.g. Box, Carton, Pallet"
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Packages Count
+                </label>
+                <input
+                  type="number"
+                  className="form-control"
+                  name="packages"
+                  value={productData.packages ?? ""}
+                  onChange={handleProductInputChange}
+                  placeholder="Total packages"
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Dimension
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  name="dimension"
+                  value={productData.dimension ?? ""}
+                  onChange={handleProductInputChange}
+                  placeholder="e.g. 50x40x30"
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Weight (kg)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="form-control"
+                  name="weight"
+                  value={productData.weight ?? ""}
+                  onChange={handleProductInputChange}
+                  placeholder="Weight in kg"
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Warehouse Ref
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  name="warehouse_ref"
+                  value={productData.warehouse_ref || ""}
+                  onChange={handleProductInputChange}
+                  placeholder="Warehouse reference"
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Waybill Ref
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  name="waybill_ref"
+                  value={productData.waybill_ref || ""}
+                  onChange={handleProductInputChange}
+                  placeholder="Waybill reference"
+                />
+              </div>
+
+              <div className="col-md-6">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Supplier Contact
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  name="supplier_contact"
+                  value={productData.supplier_contact || ""}
+                  onChange={handleProductInputChange}
+                  placeholder="Supplier contact"
+                />
+              </div>
+
+              <div className="col-md-12">
+                <label className="form-label" style={{ fontWeight: 600, fontSize: "13px" }}>
+                  Product Pictures (Max 4)
+                </label>
+                {getPictureUrls(productData?.pictures).length > 0 && (
+                  <div className="mb-2">
+                    <small className="text-muted d-block mb-1">
+                      Current Pictures:
+                    </small>
+                    <div className="d-flex flex-wrap gap-2">
+                      {getPictureUrls(productData?.pictures).map((url, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            width: "60px",
+                            height: "60px",
+                            borderRadius: "6px",
+                            overflow: "hidden",
+                            border: "1px solid #e2e8f0",
+                          }}
+                        >
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <img
+                              src={url}
+                              alt={`pic-${idx}`}
+                              style={{
+                                width: "100%",
+                                height: "100%",
+                                objectFit: "cover",
+                              }}
+                            />
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <input
+                  type="file"
+                  className="form-control"
+                  multiple
+                  accept="image/*"
+                  onChange={handleEditPictureChange}
+                />
+                <small className="text-muted d-block mt-1">
+                  Upload new images (Max 4 images allowed. {editProductPictures.length}/4 selected).
+                </small>
+                {editProductPictures.length > 0 && (
+                  <div className="d-flex flex-wrap gap-2 mt-2">
+                    {editProductPictures.map((file, index) => (
+                      <div
+                        key={index}
+                        style={{
+                          position: "relative",
+                          width: "60px",
+                          height: "60px",
+                          borderRadius: "6px",
+                          overflow: "hidden",
+                          border: "1px solid #e2e8f0",
+                        }}
+                      >
+                        <img
+                          src={URL.createObjectURL(file)}
+                          alt={`preview-${index}`}
+                          style={{
+                            width: "100%",
+                            height: "100%",
+                            objectFit: "cover",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeEditPicture(index)}
+                          style={{
+                            position: "absolute",
+                            top: 2,
+                            right: 2,
+                            background: "rgba(220, 38, 38, 0.85)",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "50%",
+                            width: "18px",
+                            height: "18px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: "10px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          &times;
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+              <button
+                type="button"
+                className="btn btn-secondary px-3"
+                onClick={() => setEditModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary px-4"
+                disabled={updatingProduct}
+                onClick={saveEditedProduct}
+              >
+                {updatingProduct ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </Box>
+        </Modal>
       </div>
     </div>
   );

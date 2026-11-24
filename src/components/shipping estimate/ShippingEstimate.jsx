@@ -1199,7 +1199,7 @@ export default function ShippingEstimate() {
                                 >
                                   {companyAddress ? (
                                     <>
-                                      {companyAddress.company_name || ""}<br/>
+                                      {companyAddress.company_name || ""}<br />
                                       {companyAddress.address_line || ""}
                                     </>
                                   ) : (
@@ -1611,6 +1611,8 @@ export default function ShippingEstimate() {
                                           <option value="USD">USD</option>
                                           <option value="INR">INR</option>
                                           <option value="EURO">EURO</option>
+                                          <option value="CNY">CNY</option>
+                                          <option value="RMB">RMB</option>
                                         </select>
                                       </div>
                                     </td>
@@ -2045,6 +2047,8 @@ export default function ShippingEstimate() {
                                   <option value="USD">USD</option>
                                   <option value="INR">INR</option>
                                   <option value="EURO">EURO</option>
+                                  <option value="CNY">CNY</option>
+                                  <option value="RMB">RMB</option>
                                 </select>
                               </td>
                               <td>
@@ -2349,6 +2353,8 @@ export default function ShippingEstimate() {
                                   <option value="USD">USD</option>
                                   <option value="INR">INR</option>
                                   <option value="EURO">EURO</option>
+                                  <option value="CNY">CNY</option>
+                                  <option value="RMB">RMB</option>
                                 </select>
                               </td>
                               <td>
@@ -2659,6 +2665,8 @@ export default function ShippingEstimate() {
                                   <option value="USD">USD</option>
                                   <option value="INR">INR</option>
                                   <option value="EURO">EURO</option>
+                                  <option value="CNY">CNY</option>
+                                  <option value="RMB">RMB</option>
                                 </select>
                               </td>
                               <td>
@@ -2965,6 +2973,8 @@ export default function ShippingEstimate() {
                                   <option value="USD">USD</option>
                                   <option value="INR">INR</option>
                                   <option value="EURO">EURO</option>
+                                  <option value="CNY">CNY</option>
+                                  <option value="RMB">RMB</option>
                                 </select>
                               </td>
                               <td>
@@ -3269,6 +3279,8 @@ export default function ShippingEstimate() {
                                   <option value="USD">USD</option>
                                   <option value="INR">INR</option>
                                   <option value="EURO">EURO</option>
+                                  <option value="CNY">CNY</option>
+                                  <option value="RMB">RMB</option>
                                 </select>
                               </td>
                               <td>
@@ -3569,6 +3581,8 @@ export default function ShippingEstimate() {
                                   <option value="USD">USD</option>
                                   <option value="INR">INR</option>
                                   <option value="EURO">EURO</option>
+                                  <option value="CNY">CNY</option>
+                                  <option value="RMB">RMB</option>
                                 </select>
                               </td>
                               <td>

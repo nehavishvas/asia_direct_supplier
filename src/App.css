@@ -18,6 +18,8 @@
 
 .main-container {
   display: flex;
+  max-width: 100vw;
+  overflow-x: hidden;
 }
 
 main {
@@ -202,8 +204,7 @@ th {
   margin: 15px 0;
   display: flex;
   flex-direction: column;
-
-  overflow-y: auto;
+  overflow-y: auto; 
 }
 
 .routes::-webkit-scrollbar {
@@ -772,6 +773,7 @@ a.dropdown-option {
   padding: 30px 20px 30px 15px !important;
   height: calc(100vh - 70px);
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: #dadada #fff;
 }
@@ -5193,6 +5195,8 @@ table.cost-table strong {
 /* new css 18/03/2026 */
 .main_div {
   width: 100% !important;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 /* mobile responsive */
@@ -5360,22 +5364,27 @@ select.form-select {
   font-weight: 600;
   margin-bottom: 5px;
 }
+
 .changePassForm label {
   font-size: 14px;
   font-weight: 600;
 }
+
 .changePassForm {
   border: 1px solid var(--borderLight);
   border-radius: 12px;
   padding: 20px;
 }
+
 .modal-header #modal-modal-title {
   margin-bottom: unset;
 }
+
 .viewDoc {
   font-size: 15px;
   color: var(--blueColor);
 }
+
 .changePassForm label {
   margin-bottom: 5px;
 }
@@ -5385,9 +5394,11 @@ select.form-select {
   .cpCardBody {
     padding: 20px 18px;
   }
+
   .cpCardHeader {
     padding: 28px 18px 22px;
   }
+
   .cpTipsList {
     grid-template-columns: 1fr;
   }
