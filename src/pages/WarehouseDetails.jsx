@@ -62,7 +62,7 @@ export default function WarehouseDetails() {
     let cleanBaseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
     try {
       cleanBaseUrl = new URL(baseUrl).origin + "/";
-    } catch (e) {}
+    } catch (e) { }
 
     return picsArray
       .map((p) => {
@@ -79,6 +79,95 @@ export default function WarehouseDetails() {
         return `${cleanBaseUrl}uploads/product_pictures/${cleanPath}`;
       })
       .filter(Boolean);
+  };
+
+  // Helper for document file type (image, pdf, excel, doc, other)
+  const getFileType = (fileName = "") => {
+    if (!fileName || typeof fileName !== "string") return "other";
+    const ext = fileName.split(".").pop().toLowerCase();
+    if (["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg"].includes(ext)) {
+      return "image";
+    }
+    if (ext === "pdf") return "pdf";
+    if (["xls", "xlsx", "csv"].includes(ext)) return "excel";
+    if (["doc", "docx"].includes(ext)) return "doc";
+    return "other";
+  };
+
+  // Helper to build full URL for warehouse documents
+  const getFileUrl = (fileItem) => {
+    if (!fileItem) return "";
+    let fileName = "";
+    if (typeof fileItem === "string") {
+      fileName = fileItem;
+    } else if (typeof fileItem === "object") {
+      if (fileItem.file_url) return fileItem.file_url;
+      fileName =
+        fileItem.file ||
+        fileItem.document ||
+        fileItem.filename ||
+        fileItem.name ||
+        "";
+    }
+    if (!fileName) return "";
+    if (fileName.startsWith("http://") || fileName.startsWith("https://")) {
+      return fileName;
+    }
+
+    const envDocUrl = (process.env.REACT_APP_BASE_URLdocument || "").trim();
+    const fallbackBase = "https://mobappssolutiondevelopment.com/documents/";
+    const baseDocUrl = envDocUrl
+      ? envDocUrl.endsWith("/")
+        ? envDocUrl
+        : `${envDocUrl}/`
+      : fallbackBase;
+
+    return `${baseDocUrl}${fileName}`;
+  };
+
+  // Open document with automatic fallback if local 404
+  const handleOpenFile = async (fileItem) => {
+    let fileName = "";
+    if (typeof fileItem === "string") {
+      fileName = fileItem;
+    } else if (typeof fileItem === "object") {
+      if (fileItem.file_url) {
+        window.open(fileItem.file_url, "_blank");
+        return;
+      }
+      fileName =
+        fileItem.file ||
+        fileItem.document ||
+        fileItem.filename ||
+        fileItem.name ||
+        "";
+    }
+    if (!fileName) return;
+
+    if (fileName.startsWith("http://") || fileName.startsWith("https://")) {
+      window.open(fileName, "_blank");
+      return;
+    }
+
+    const primaryUrl = getFileUrl(fileName);
+    const fallbackUrl = `https://mobappssolutiondevelopment.com/documents/${fileName}`;
+
+    if (primaryUrl.includes("mobappssolutiondevelopment.com")) {
+      window.open(primaryUrl, "_blank");
+      return;
+    }
+
+    try {
+      const res = await fetch(primaryUrl, { method: "HEAD" });
+      if (res.ok) {
+        window.open(primaryUrl, "_blank");
+        return;
+      }
+    } catch (e) {
+      // CORS or network error, fallback to production
+    }
+
+    window.open(fallbackUrl, "_blank");
   };
 
   // Fetch products for this warehouse order
@@ -142,7 +231,31 @@ export default function WarehouseDetails() {
   };
 
   useEffect(() => {
-    getFreightImages();
+    // 1. Group info.files by type if present on warehouse order
+    let filesArray = [];
+    if (info?.files) {
+      if (Array.isArray(info.files)) {
+        filesArray = info.files;
+      } else if (typeof info.files === "string") {
+        try {
+          filesArray = JSON.parse(info.files);
+        } catch (e) {
+          console.error("Error parsing info.files:", e);
+        }
+      }
+    }
+
+    if (filesArray.length > 0) {
+      const grouped = filesArray.reduce((acc, item) => {
+        const key = item.type || "document";
+        if (!acc[key]) acc[key] = [];
+        acc[key].push(item);
+        return acc;
+      }, {});
+      setDocuments(grouped);
+    } else if (info?.freight_id) {
+      getFreightImages();
+    }
   }, [info]);
 
   // Delete document
@@ -151,11 +264,23 @@ export default function WarehouseDetails() {
     axios
       .post(`${process.env.REACT_APP_BASE_URL}DeleteDocument`, data11)
       .then((response) => {
-        getFreightImages();
-        toast.success(response.data.message || "Document deleted successfully");
+        toast.success(response.data?.message || "Document deleted successfully");
+        setDocuments((prev) => {
+          const updated = { ...prev };
+          Object.keys(updated).forEach((key) => {
+            updated[key] = updated[key].filter((doc) => doc.id !== id);
+            if (updated[key].length === 0) delete updated[key];
+          });
+          return updated;
+        });
+        setInfo((prev) => ({
+          ...prev,
+          files: (prev?.files || []).filter((f) => f.id !== id),
+        }));
       })
       .catch((error) => {
         console.log(error.response?.data);
+        toast.error(error.response?.data?.message || "Failed to delete document");
       });
   };
 
@@ -515,13 +640,11 @@ export default function WarehouseDetails() {
                 </div>
                 <div style={{ fontSize: "12.5px" }}>
                   <div className="d-flex justify-content-between py-1 border-bottom border-light">
-                    <span style={{ color: "#64748b" }}>Order Number:</span>
+                    <span style={{ color: "#64748b" }}>Warehouse Refereance No.:</span>
                     <span style={{ fontWeight: 700, color: "#0f172a" }}>
-                      {info?.order_number ||
-                        info?.warehouse_number ||
-                        info?.freight_number ||
-                        info?.order_id ||
-                        "-"}
+                      {info?.warehouse_order_id ||
+                        info?.warehouse_ref ||
+                        (info?.id ? `#${info.id}` : "-")}
                     </span>
                   </div>
                   <div className="d-flex justify-content-between py-1 border-bottom border-light">
@@ -530,10 +653,10 @@ export default function WarehouseDetails() {
                       {info?.created_at
                         ? new Date(info.created_at).toLocaleDateString("en-GB")
                         : info?.date_received
-                        ? new Date(info.date_received).toLocaleDateString("en-GB")
-                        : info?.date
-                        ? new Date(info.date).toLocaleDateString("en-GB")
-                        : "-"}
+                          ? new Date(info.date_received).toLocaleDateString("en-GB")
+                          : info?.date
+                            ? new Date(info.date).toLocaleDateString("en-GB")
+                            : "-"}
                     </span>
                   </div>
                   <div className="d-flex justify-content-between py-1 border-bottom border-light">
@@ -716,21 +839,25 @@ export default function WarehouseDetails() {
             background: "#ffffff",
             border: "1px solid #e2e8f0",
             borderRadius: "8px",
-            padding: "14px 20px",
+            padding: "16px 20px",
             marginBottom: "24px",
           }}
         >
-          <div className="d-flex align-items-center flex-wrap gap-2">
-            <span style={{ fontWeight: 600, color: "#0f172a", fontSize: "13.5px" }}>
+          <div className="d-flex align-items-center flex-wrap gap-2 mb-2">
+            <span style={{ fontWeight: 700, color: "#0f172a", fontSize: "14px" }}>
               Attach Quotation :
             </span>
             {info?.attachment_Estimate ? (
               <a
-                href={`${process.env.REACT_APP_BASE_URL}document/${info?.attachment_Estimate}`}
+                href={getFileUrl(info?.attachment_Estimate)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleOpenFile(info?.attachment_Estimate);
+                }}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="view_docu ms-2 text-primary"
-                style={{ fontSize: "13px", textDecoration: "underline" }}
+                style={{ fontSize: "13px", textDecoration: "underline", cursor: "pointer" }}
               >
                 View Document
               </a>
@@ -741,60 +868,198 @@ export default function WarehouseDetails() {
             )}
           </div>
 
-          {/* Grouped Documents from GetFreightImages */}
-          {documents && Object.keys(documents).length > 0 && (
-            <div className="mt-3 pt-2 border-top">
+          {/* Grouped Documents (damage, product, etc.) */}
+          {documents && Object.keys(documents).length > 0 ? (
+            <div className="mt-3 pt-3 border-top">
               {Object.keys(documents).map((groupName, groupIndex) => (
-                <div key={groupIndex} className="mb-2">
-                  <label style={{ fontWeight: 600, fontSize: "13px" }}>
-                    {groupName} :
+                <div key={groupIndex} className="mb-4">
+                  <label
+                    style={{
+                      fontWeight: 700,
+                      fontSize: "13.5px",
+                      color: "#1e293b",
+                      textTransform: "capitalize",
+                      marginBottom: "10px",
+                      display: "block",
+                    }}
+                  >
+                    {groupName.replace("_", " ")} :
                   </label>
-                  {documents[groupName]?.map((docItem) => (
-                    <div
-                      key={docItem.id}
-                      className="d-inline-flex align-items-center ms-2 mb-1"
-                    >
-                      <a
-                        href={`${process.env.REACT_APP_BASE_URLdocument || process.env.REACT_APP_BASE_URL + "document/"}${docItem?.document}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="badge bg-light text-primary border p-2"
-                        style={{ textDecoration: "none" }}
-                      >
-                        <i className="fa fa-file-text-o me-1"></i> View Document
-                      </a>
-                      <DeleteIcon
-                        onClick={() => deleteapi(docItem.id)}
-                        className="text-danger ms-1"
-                        style={{ cursor: "pointer", fontSize: "18px" }}
-                        titleAccess="Delete Document"
-                      />
-                    </div>
-                  ))}
+
+                  <div className="d-flex flex-wrap gap-3">
+                    {documents[groupName]?.map((item, docIdx) => {
+                      const fileName =
+                        item?.file || item?.document || item?.filename || "";
+                      const fileUrl = getFileUrl(item);
+                      const fileType = getFileType(fileName);
+                      const displayName =
+                        fileName.includes("-")
+                          ? fileName.split("-").slice(1).join("-")
+                          : fileName || `Document ${docIdx + 1}`;
+
+                      return (
+                        <div
+                          key={item?.id || docIdx}
+                          style={{
+                            width: "140px",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: "10px",
+                            padding: "8px",
+                            textAlign: "center",
+                            background: "#f8fafc",
+                            boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
+                          }}
+                        >
+                          {/* Image Thumbnail */}
+                          {fileType === "image" && (
+                            <img
+                              src={fileUrl}
+                              alt={displayName}
+                              onError={(e) => {
+                                const fallback = `https://mobappssolutiondevelopment.com/documents/${fileName}`;
+                                if (e.target.src !== fallback) {
+                                  e.target.src = fallback;
+                                }
+                              }}
+                              style={{
+                                width: "100%",
+                                height: "90px",
+                                objectFit: "cover",
+                                borderRadius: "6px",
+                                cursor: "pointer",
+                                border: "1px solid #e2e8f0",
+                              }}
+                              onClick={() => handleOpenFile(item)}
+                              title="Click to open image"
+                            />
+                          )}
+
+                          {/* PDF */}
+                          {fileType === "pdf" && (
+                            <div
+                              style={{
+                                cursor: "pointer",
+                                height: "90px",
+                                display: "flex",
+                                flexDirection: "column",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                background: "#fee2e2",
+                                borderRadius: "6px",
+                                color: "#dc2626",
+                                fontWeight: 600,
+                                fontSize: "12px",
+                              }}
+                              onClick={() => handleOpenFile(item)}
+                              title="Click to view PDF"
+                            >
+                              <i
+                                className="fa fa-file-pdf-o"
+                                style={{ fontSize: "28px", marginBottom: "4px" }}
+                              ></i>
+                              PDF File
+                            </div>
+                          )}
+
+                          {/* Excel */}
+                          {fileType === "excel" && (
+                            <div
+                              style={{
+                                cursor: "pointer",
+                                height: "90px",
+                                display: "flex",
+                                flexDirection: "column",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                background: "#dcfce7",
+                                borderRadius: "6px",
+                                color: "#16a34a",
+                                fontWeight: 600,
+                                fontSize: "12px",
+                              }}
+                              onClick={() => handleOpenFile(item)}
+                              title="Click to view Excel"
+                            >
+                              <i
+                                className="fa fa-file-excel-o"
+                                style={{ fontSize: "28px", marginBottom: "4px" }}
+                              ></i>
+                              Excel File
+                            </div>
+                          )}
+
+                          {/* Doc / Other */}
+                          {fileType !== "image" &&
+                            fileType !== "pdf" &&
+                            fileType !== "excel" && (
+                              <div
+                                style={{
+                                  cursor: "pointer",
+                                  height: "90px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  background: "#f1f5f9",
+                                  borderRadius: "6px",
+                                  color: "#475569",
+                                  fontWeight: 600,
+                                  fontSize: "12px",
+                                }}
+                                onClick={() => handleOpenFile(item)}
+                                title="Click to view file"
+                              >
+                                <i
+                                  className="fa fa-file-text-o"
+                                  style={{ fontSize: "28px", marginBottom: "4px" }}
+                                ></i>
+                                Document
+                              </div>
+                            )}
+
+                          {/* File Name */}
+                          <div
+                            style={{
+                              fontSize: "11px",
+                              marginTop: "6px",
+                              wordBreak: "break-word",
+                              color: "#334155",
+                              lineHeight: 1.2,
+                              maxHeight: "26px",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              cursor: "pointer",
+                            }}
+                            title={displayName}
+                            onClick={() => handleOpenFile(item)}
+                          >
+                            {displayName}
+                          </div>
+
+                          {/* Delete action */}
+                          {item?.id && (
+                            <div className="mt-2 pt-1 border-top d-flex justify-content-center">
+                              <i
+                                className="fa fa-trash text-danger"
+                                onClick={() => deleteapi(item.id)}
+                                style={{ cursor: "pointer", fontSize: "14px" }}
+                                title="Delete Document"
+                              ></i>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               ))}
             </div>
-          )}
-
-          {/* Direct uploaded files array from supplier_warehouse_orders */}
-          {info?.files && Array.isArray(info.files) && info.files.length > 0 && (
-            <div className="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
-              {info.files.map((file, idx) => (
-                <a
-                  key={idx}
-                  href={
-                    file?.file_url ||
-                    `${process.env.REACT_APP_BASE_URL}document/${file?.filename || file}`
-                  }
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="badge bg-light text-primary border p-2"
-                  style={{ textDecoration: "none" }}
-                >
-                  <i className="fa fa-file me-1"></i> Document {idx + 1}
-                </a>
-              ))}
-            </div>
+          ) : (
+            !info?.attachment_Estimate && (
+              <div className="text-muted mt-2 pt-2 border-top" style={{ fontSize: "13px" }}>
+                No documents uploaded for this warehouse order.
+              </div>
+            )
           )}
         </div>
 
@@ -862,8 +1127,8 @@ export default function WarehouseDetails() {
                       <td>
                         {item.date_received
                           ? new Date(item.date_received).toLocaleDateString(
-                              "en-GB"
-                            )
+                            "en-GB"
+                          )
                           : "-"}
                       </td>
                       <td>{item.package_type || "-"}</td>

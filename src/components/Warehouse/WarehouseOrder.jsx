@@ -264,7 +264,9 @@ export default function WarehouseOrder() {
       //  warehouse_id,
       const formData = new FormData();
       formData.append("courier_waybill_ref", prodata.courier_waybill_ref || "");
-      formData.append("warehouse_order_id", prodata.warehouse_order_id || "");
+      if (prodata.warehouse_order_id) {
+        formData.append("warehouse_order_id", prodata.warehouse_order_id);
+      }
       formData.append("warehouse_id", prodata.warehouse_id || "");
       formData.append("date_entry_created", prodata.date_entry_created || "");
       formData.append("dispatch_date", prodata.dispatch_date || "");
@@ -2723,15 +2725,26 @@ export default function WarehouseOrder() {
                               </div>
 
                               <div className="col-md-6">
-                                <label>Warehouse Order Id</label>
+                                <label>Warehouse Refereance No.</label>
                                 <input
-                                  type="type"
+                                  type="text"
                                   className="form-control"
-                                  value={prodata.warehouse_order_id}
+                                  value={
+                                    prodata.warehouse_order_id ||
+                                    prodata.warehouse_number ||
+                                    (prodata.id ? `#${prodata.id}` : "")
+                                  }
                                   name="warehouse_order_id"
-                                  onChange={handlechangewarehouse}
-                                  placeholder=""
-                                ></input>
+                                  readOnly
+                                  disabled
+                                  style={{
+                                    backgroundColor: "#e9ecef",
+                                    cursor: "not-allowed",
+                                    fontWeight: 600,
+                                    color: "#334155",
+                                  }}
+                                  placeholder="Auto-generated"
+                                />
                               </div>
                               <div className="col-md-6">
                                 <label>Courier waybill_ref</label>
@@ -2746,13 +2759,6 @@ export default function WarehouseOrder() {
                               </div>
                               <div className="col-md-6">
                                 <label>Dispatch Date</label>
-                                {/* <input
-                                  type="date"
-                                  className="form-control"
-                                  name="dispatched_date"
-                                  onChange={handlechangewarehouse}
-                                  placeholder=""
-                                ></input> */}
                                 <input
                                   type="date"
                                   className="form-control"
@@ -3271,7 +3277,7 @@ export default function WarehouseOrder() {
                           </div>
                           <div className="newModalGap noFormaControl">
                             <div className="row g-2">
-                              <div className="col-md-6">
+                              <div className="col-md-4">
                                 <label>Recieve Date</label>
                                 <input
                                   type="date"
@@ -3283,18 +3289,7 @@ export default function WarehouseOrder() {
                                 ></input>
                               </div>
 
-                              <div className="col-md-6">
-                                <label>Warehouse Order Id</label>
-                                <input
-                                  type="type"
-                                  className="form-control"
-                                  value={prodata.warehouse_order_id}
-                                  name="warehouse_order_id"
-                                  onChange={handlechangewarehouse}
-                                  placeholder=""
-                                ></input>
-                              </div>
-                              <div className="col-md-6">
+                              <div className="col-md-4">
                                 <label>Courier waybill_ref</label>
                                 <input
                                   type="type"
@@ -3305,7 +3300,7 @@ export default function WarehouseOrder() {
                                   placeholder=""
                                 ></input>
                               </div>
-                              <div className="col-md-6">
+                              <div className="col-md-4">
                                 <label>Dispatch Date</label>
                                 <input
                                   type="date"
